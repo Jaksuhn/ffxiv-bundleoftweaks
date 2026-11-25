@@ -22,7 +22,10 @@ public sealed class TweakService : IPluginService, IAsyncDisposable {
     }
 
     public async Task InitializeTweaksAsync(CancellationToken cancellationToken) {
-        foreach (var tweakType in GetType().Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(Tweak).IsAssignableFrom(type))) {
+        var tweakTypes = GetType().Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(Tweak).IsAssignableFrom(type)).ToList();
+        ConfigService.Get().PruneTweaks(tweakTypes.Select(t => t.Name).ToHashSet()); // type names over constructed tweaks so failing to init doesn't lose the config
+
+        foreach (var tweakType in tweakTypes) {
             IPluginLog.Get().Verbose($"Initializing {tweakType.Name}");
             try {
                 Add((Tweak)Activator.CreateInstance(tweakType)!);

@@ -38,6 +38,23 @@ public sealed class ConfigService : IPluginService {
         return created;
     }
 
+    public void PruneTweaks(IReadOnlySet<string> builtInNames) {
+        static bool IsStale(string key, IReadOnlySet<string> names) => !key.Contains('/') && !names.Contains(key);
+
+        var staleConfigs = Config.Tweaks.Keys.Where(k => IsStale(k, builtInNames)).ToList();
+        var staleEnabled = Config.EnabledTweaks.Where(k => IsStale(k, builtInNames)).ToList();
+        if (staleConfigs.Count == 0 && staleEnabled.Count == 0)
+            return;
+
+        foreach (var key in staleConfigs)
+            Config.Tweaks.Remove(key);
+        foreach (var key in staleEnabled)
+            Config.EnabledTweaks.Remove(key);
+
+        IPluginLog.Get().Information($"[{nameof(ConfigService)}] Pruned stale tweak config: [{string.Join(", ", staleConfigs)}], enabled: [{string.Join(", ", staleEnabled)}]");
+        Save();
+    }
+
     public void Save() {
         try {
             var yaml = Serializer.Serialize(Config);

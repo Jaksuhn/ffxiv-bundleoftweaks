@@ -375,14 +375,11 @@ public class HuntRelayHelper : Tweak<HuntRelayHelperConfiguration> {
 
         World? partial = null;
         if (Config.AllowPartialWorldMatches)
-            foreach (var word in RemoveConflicts(text).Split(' ').Where(t => !t.IsEmpty && t.Length > 2))
+            foreach (var word in text.RemoveNotoriousMonsterNames().Split(' ').Where(t => !t.IsEmpty && t.Length > 2))
                 partial ??= World.FirstOrNull(x => x.IsPublic && x.DataCenter.RowId == IPlayerState.Get().CurrentWorld.Value.DataCenter.RowId && x.Name.ExtractText().Contains(word.FilterNonAlphanumeric(), StringComparison.OrdinalIgnoreCase));
 
-        return (partial ?? World.FirstOrNull(x => x.IsPublic && RemoveConflicts(text).Contains(x.Name.ExtractText(), StringComparison.OrdinalIgnoreCase)) ?? null, heuristicInstance != 0 ? (uint)heuristicInstance : (uint)mapInstance, (uint)relayType);
+        return (partial ?? World.FirstOrNull(x => x.IsPublic && text.RemoveNotoriousMonsterNames().Contains(x.Name.ExtractText(), StringComparison.OrdinalIgnoreCase)) ?? null, heuristicInstance != 0 ? (uint)heuristicInstance : (uint)mapInstance, (uint)relayType);
     }
-
-    // I think this is the only case where an S rank has the name of a world contained within it
-    private string RemoveConflicts(string text) => text.Replace("kaiser behemoth", string.Empty, StringComparison.OrdinalIgnoreCase);
 
     private void OnHuntAlert(HuntAlertMessage message) {
         Log($"Received HuntAlert: {message}");

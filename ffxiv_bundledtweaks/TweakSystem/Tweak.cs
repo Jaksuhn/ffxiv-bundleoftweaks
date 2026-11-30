@@ -1,3 +1,4 @@
+﻿using clib.Ui;
 using ComplexTweaks.TweakSystem.Packs;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Command;
@@ -26,6 +27,7 @@ public abstract partial class Tweak : ITweak {
         var disabledAttr = CachedType.GetCustomAttribute<DisabledAttribute>();
         Disabled = disabledAttr != null;
         DisabledReason = disabledAttr?.Reason;
+        NoPvP = CachedType.GetCustomAttribute<DisableInPvPAttribute>() != null;
 
         try {
             SetupHooks();
@@ -56,8 +58,15 @@ public abstract partial class Tweak : ITweak {
     public abstract string Description { get; }
     public bool Disabled { get; }
     public string? DisabledReason { get; }
+    public bool NoPvP { get; }
+    public bool IsSuspended => NoPvP && IClientState.Get().IsPvP;
 
     public TweakStatus Status { get; protected set; } = TweakStatus.Disabled;
+
+    public (string Name, Color Color) DisplayStatus
+        => Status == TweakStatus.Disabled && IsSuspended && ConfigService.Get().Config.EnabledTweaks.Contains(ConfigKey)
+            ? ("Suspended (PvP)", Colors.Grey3)
+            : (Status.GetName(), Status.GetColor());
     protected object Lifecycle { get; } = new();
     public (uint Min, uint Max) RequiredClientStructsVersion { get; }
 
@@ -78,8 +87,8 @@ public abstract partial class Tweak : ITweak {
     public virtual void OnEnable() { }
     public virtual void OnDisable() { }
 
-    public bool ShouldEnable() => ConfigService.Get().Config.EnabledTweaks.Contains(ConfigKey) && Status != TweakStatus.Enabled;
-    public bool ShouldDisable() => Status == TweakStatus.Enabled && !ConfigService.Get().Config.EnabledTweaks.Contains(ConfigKey);
+    public bool ShouldEnable() => ConfigService.Get().Config.EnabledTweaks.Contains(ConfigKey) && Status != TweakStatus.Enabled && !IsSuspended;
+    public bool ShouldDisable() => Status == TweakStatus.Enabled && (!ConfigService.Get().Config.EnabledTweaks.Contains(ConfigKey) || IsSuspended);
 
     public Task StartAsync(CancellationToken _) {
         lock (Lifecycle) {
@@ -89,6 +98,11 @@ public abstract partial class Tweak : ITweak {
 
             if (Status == TweakStatus.Enabled || Status.IsTerminal())
                 return Task.CompletedTask;
+
+            if (IsSuspended) {
+                Debug("Not enabling: suspended in PvP");
+                return Task.CompletedTask;
+            }
 
             if (!CanBeEnabled()) {
                 var missing = Requirements.Where(r => !r.IsLoaded);

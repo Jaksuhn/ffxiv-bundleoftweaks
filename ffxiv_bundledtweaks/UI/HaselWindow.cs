@@ -126,8 +126,7 @@ public partial class HaselWindow : Window {
 
         ImGui.TextColored((uint)Color.Gold, tweak.Name);
 
-        var status = tweak.Status.GetName();
-        var color = tweak.Status.GetColor();
+        var (status, color) = tweak.DisplayStatus;
 
         var posX = ImGui.GetCursorPosX();
         var windowX = ImGui.GetContentRegionAvail().X;

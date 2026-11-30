@@ -19,6 +19,8 @@ public sealed class TweakService : IPluginService, IAsyncDisposable {
     public TweakService() {
         ConfigService.Get().Config.EnabledTweaks.CollectionChanged += OnChange;
         Svc.Interface.ActivePluginsChanged += OnPluginsChanged;
+        IClientState.Get().EnterPvP += ToggleAsNeeded;
+        IClientState.Get().LeavePvP += ToggleAsNeeded;
     }
 
     public async Task InitializeTweaksAsync(CancellationToken cancellationToken) {
@@ -77,13 +79,17 @@ public sealed class TweakService : IPluginService, IAsyncDisposable {
     }
 
     private void OnChange(object? sender, NotifyCollectionChangedEventArgs e) {
+        ToggleAsNeeded();
+        ConfigService.Get().Save();
+    }
+
+    private void ToggleAsNeeded() {
         foreach (var t in Tweaks) {
             if (t.ShouldEnable())
                 _ = t.StartAsync(CancellationToken.None);
             else if (t.ShouldDisable())
                 _ = t.StopAsync(CancellationToken.None);
         }
-        ConfigService.Get().Save();
     }
 
     private void OnPluginsChanged(IActivePluginsChangedEventArgs args) {
@@ -102,6 +108,8 @@ public sealed class TweakService : IPluginService, IAsyncDisposable {
     public ValueTask DisposeAsync() {
         ConfigService.Get().Config.EnabledTweaks.CollectionChanged -= OnChange;
         Svc.Interface.ActivePluginsChanged -= OnPluginsChanged;
+        IClientState.Get().EnterPvP -= ToggleAsNeeded;
+        IClientState.Get().LeavePvP -= ToggleAsNeeded;
 
         foreach (var t in Tweaks) {
             IPluginLog.Get().Debug($"Disposing {t.InternalName}");

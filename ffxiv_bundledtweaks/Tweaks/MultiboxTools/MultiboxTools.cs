@@ -51,6 +51,7 @@ public partial class MultiboxTools : Tweak<MultiboxToolsConfig> {
         DiscoverCommands();
         IClientState.Get().Login += OnLogin;
         IFramework.Get().Update += OnFramework;
+        IAddonLifecycle.Get().RegisterListener(AddonEvent.PostSetup, "SelectYesno", OnSelectYesnoSetup);
         IDutyState.Get().DutyStarted += OnDutyStart;
         IDutyState.Get().DutyCompleted += OnDutyComplete;
         IClientState.Get().TerritoryChanged += OnDutyTerritoryChanged;
@@ -60,6 +61,7 @@ public partial class MultiboxTools : Tweak<MultiboxToolsConfig> {
     public override void OnDisable() {
         IClientState.Get().Login -= OnLogin;
         IFramework.Get().Update -= OnFramework;
+        IAddonLifecycle.Get().UnregisterListener(OnSelectYesnoSetup);
         IDutyState.Get().DutyStarted -= OnDutyStart;
         IDutyState.Get().DutyCompleted -= OnDutyComplete;
         IClientState.Get().TerritoryChanged -= OnDutyTerritoryChanged;

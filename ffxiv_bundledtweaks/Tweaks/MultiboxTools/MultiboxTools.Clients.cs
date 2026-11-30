@@ -233,23 +233,6 @@ public partial class MultiboxTools {
         return (dead, dead && player.ReviveState == ReviveState.Revivable);
     }
 
-    private void FormParty() {
-        var peers = GetPeers().Where(p => p.Cid != 0 && !IsInParty(p.Cid)).ToList();
-        if (peers.Count == 0) {
-            Log("Form Party: no inviteable clients");
-            return;
-        }
-
-        _ = IFramework.Get().Run(() => {
-            var invited = 0;
-            foreach (var peer in peers) {
-                if (TryInviteClient(peer))
-                    invited++;
-            }
-            Log($"Form Party: invited {invited} client(s)");
-        });
-    }
-
     private unsafe bool TryInviteClient(ClientSnapshot peer) {
         if (peer.Cid == 0 || peer.Name.IsEmpty || peer.WorldId == 0) {
             Warning($"Cannot invite {peer.DisplayName}: missing CID/name/world");

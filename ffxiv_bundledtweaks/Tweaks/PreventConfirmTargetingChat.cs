@@ -10,27 +10,20 @@ public partial class PreventConfirmTargetingChat : Tweak {
 
     [AddressHook<AtkModule>(nameof(AtkModule.MemberFunctionPointers.HandleInput))]
     public unsafe byte HandleInput(AtkModule* atkModule, UIInputData* inputData, bool isPadMouseModeEnabled) {
-        var ret = HandleInputHook.Original(atkModule, inputData, isPadMouseModeEnabled);
-        if (atkModule is null || inputData is null)
-            return ret;
-        if (atkModule->AtkUnitManager is null || atkModule->AtkUnitManager->FocusedAddon is null)
-            return ret;
-
         try {
-            if (inputData->IsInputIdPressed(InputId.OK) && atkModule->AtkUnitManager->FocusedAddon->NameString == "ChatLog") {
-                if (atkModule->IsTextInputActive()) // don't lose focus if you're actually typing in the chat
-                    return ret;
-
+            if (atkModule is not null && inputData is not null
+                && atkModule->AtkUnitManager is not null && atkModule->AtkUnitManager->FocusedAddon is not null
+                && inputData->IsInputIdPressed(InputId.OK)
+                && atkModule->AtkUnitManager->FocusedAddon->NameString == "ChatLog"
+                && !atkModule->IsTextInputActive()) { // don't lose focus if you're actually typing in the chat
                 atkModule->AtkUnitManager->FocusedAddon = null;
                 if (atkModule->AtkStage is not null)
                     atkModule->AtkStage->ClearFocus();
             }
-
-            return HandleInputHook.Original(atkModule, inputData, isPadMouseModeEnabled);
         }
         catch (Exception ex) {
             Error(ex, "Error clearing chat focus");
-            return ret;
         }
+        return HandleInputHook.Original(atkModule, inputData, isPadMouseModeEnabled);
     }
 }

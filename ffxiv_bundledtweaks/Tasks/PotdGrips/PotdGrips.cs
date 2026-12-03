@@ -10,7 +10,7 @@ using Lumina.Excel;
 using Lumina.Excel.Sheets;
 using System.Threading.Tasks;
 
-namespace ComplexTweaks.Tasks;
+namespace ComplexTweaks.Tasks.PotdGrips;
 
 [RunnableTask]
 [Requires(Ipc.BossMod | Ipc.Navmesh)]

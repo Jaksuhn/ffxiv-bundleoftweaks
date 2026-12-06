@@ -6,6 +6,7 @@ using CSAchievement = FFXIVClientStructs.FFXIV.Client.Game.UI.Achievement;
 
 namespace ComplexTweaks.Tweaks;
 
+// TODO: add support for this to FFXIVCollectExport
 public unsafe partial class RelicTracker : Tweak {
     public override string Name => "Relic Tracker";
     public override string Description => "Very simple relic tracker.";

@@ -17,5 +17,6 @@ public static class Enums {
     public enum LinkHandlerId : uint {
         RelayLinkPayload,
         WorldTravelLinkPayload,
+        TimestampLinkPayload,
     }
 }

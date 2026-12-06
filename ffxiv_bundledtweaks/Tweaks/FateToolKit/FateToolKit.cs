@@ -33,7 +33,7 @@ public class FateToolKitConfig {
     [BoolConfig(Description = "Doesn't apply to grind modes")] public bool SwapZones = true;
     [ColorConfig] public Vector4 BarColour = new(0.404f, 0.259f, 0.541f, 1f);
     [BoolConfig(Description = "When gemstones are >= 1400, use Knightshopper to spend them, then keep running fates.")]
-    [Requires(Ipc.Knightshopper)]
+    [Requires<KnightshopperIPC>]
     public bool SpendGemstones = false;
 
     public Dictionary<FateType, HashSet<uint>> Blacklist = [];
@@ -62,7 +62,7 @@ public class FateToolKitConfig {
  * calculate enemies to kill/things to turn in by the fate progress step size
  */
 
-[Requires(Ipc.Navmesh | Ipc.BossMod | Ipc.TextAdvance)]
+[Requires<NavmeshIPC>, Requires<BossModIPC>, Requires<TextAdvanceIpc>]
 public class FateToolKit : Tweak<FateToolKitConfig, FateToolKitWindow>, IFateGrindRunState {
     public override string Name => "Fate Tool Kit (Date With Destiny)";
     public override string Description => "Fate tracker with additional fate automations.";

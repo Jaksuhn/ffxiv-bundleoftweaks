@@ -1,65 +1,24 @@
-using Dalamud.Plugin.Ipc;
 using System.Threading.Tasks;
 
 namespace ComplexTweaks.IPC;
 
-public sealed class BossModIPC : BaseIPC, IPluginService {
-    public override Ipc Id => Ipc.BossMod;
-    public override string Name => "BossMod";
-    public override string Repo => Veyn;
+public sealed partial class BossModIPC() : BaseIPC("BossMod", Veyn), IPluginService {
+    [Ipc("Presets.*")] public partial string? Get(string name);
+    [Ipc("Presets.*")] public partial bool Create(string presetSerialized, bool overwrite);
+    [Ipc("Presets.*")] public partial string GetActive();
+    [Ipc("Presets.*")] public partial bool SetActive(string name);
+    [Ipc("Presets.*")] public partial bool ClearActive();
+    [Ipc("Presets.*")] public partial List<string> GetActiveList();
+    [Ipc("Presets.*")] public partial bool Activate(string name);
+    [Ipc("Presets.*")] public partial bool Deactivate(string name);
+    [Ipc("Presets.*")] public partial bool SetActiveList(List<string> names);
+    [Ipc("Presets.*")] public partial bool AddTransientStrategy(string presetName, string moduleTypeName, string trackName, string value);
 
-    private readonly ICallGateSubscriber<string, string?> _get;
-    private readonly ICallGateSubscriber<string, bool, bool> _create;
-    private readonly ICallGateSubscriber<string> _getActive;
-    private readonly ICallGateSubscriber<string, bool> _setActive;
-    private readonly ICallGateSubscriber<bool> _clearActive;
-    private readonly ICallGateSubscriber<List<string>> _getActiveList;
-    private readonly ICallGateSubscriber<string, bool> _activate;
-    private readonly ICallGateSubscriber<string, bool> _deactivate;
-    private readonly ICallGateSubscriber<List<string>, bool> _setActiveList;
-    private readonly ICallGateSubscriber<string, string, string, string, bool> _addTransientStrategy;
-    private readonly ICallGateSubscriber<Vector3, float, bool, bool> _generate;
-    private readonly ICallGateSubscriber<TaskStatus> _getGenerationStatus;
-    private readonly ICallGateSubscriber<bool> _hasTempMap;
-    private readonly ICallGateSubscriber<bool> _clearTempMap;
-    private readonly ICallGateSubscriber<BitmapQuality?> _evaluateTempMapQuality;
-
-    public BossModIPC() {
-        _get = Svc.Interface.GetIpcSubscriber<string, string?>("BossMod.Presets.Get");
-        _create = Svc.Interface.GetIpcSubscriber<string, bool, bool>("BossMod.Presets.Create");
-        _getActive = Svc.Interface.GetIpcSubscriber<string>("BossMod.Presets.GetActive");
-        _setActive = Svc.Interface.GetIpcSubscriber<string, bool>("BossMod.Presets.SetActive");
-        _clearActive = Svc.Interface.GetIpcSubscriber<bool>("BossMod.Presets.ClearActive");
-        _getActiveList = Svc.Interface.GetIpcSubscriber<List<string>>("BossMod.Presets.GetActiveList");
-        _activate = Svc.Interface.GetIpcSubscriber<string, bool>("BossMod.Presets.Activate");
-        _deactivate = Svc.Interface.GetIpcSubscriber<string, bool>("BossMod.Presets.Deactivate");
-        _setActiveList = Svc.Interface.GetIpcSubscriber<List<string>, bool>("BossMod.Presets.SetActiveList");
-        _addTransientStrategy = Svc.Interface.GetIpcSubscriber<string, string, string, string, bool>("BossMod.Presets.AddTransientStrategy");
-        _generate = Svc.Interface.GetIpcSubscriber<Vector3, float, bool, bool>("BossMod.ObstacleMap.Generate");
-        _getGenerationStatus = Svc.Interface.GetIpcSubscriber<TaskStatus>("BossMod.ObstacleMap.GetGenerationStatus");
-        _hasTempMap = Svc.Interface.GetIpcSubscriber<bool>("BossMod.ObstacleMap.HasTempMap");
-        _clearTempMap = Svc.Interface.GetIpcSubscriber<bool>("BossMod.ObstacleMap.ClearTempMap");
-        _evaluateTempMapQuality = Svc.Interface.GetIpcSubscriber<BitmapQuality?>("BossMod.ObstacleMap.EvaluateTempMapQuality");
-    }
-
-    public string? Get(string name) => _get.HasFunction ? _get.InvokeFunc(name) : null;
-    public bool Create(string presetSerialized, bool overwrite) => _create.HasFunction && _create.InvokeFunc(presetSerialized, overwrite);
-    public string GetActive() => _getActive.HasFunction ? _getActive.InvokeFunc() : string.Empty;
-    public bool SetActive(string name) => _setActive.HasFunction && _setActive.InvokeFunc(name);
-    public bool ClearActive() => _clearActive.HasFunction && _clearActive.InvokeFunc();
-    public List<string> GetActiveList() => _getActiveList.HasFunction ? _getActiveList.InvokeFunc() ?? [] : [];
-    public bool Activate(string name) => _activate.HasFunction && _activate.InvokeFunc(name);
-    public bool Deactivate(string name) => _deactivate.HasFunction && _deactivate.InvokeFunc(name);
-    public bool SetActiveList(List<string> names) => _setActiveList.HasFunction && _setActiveList.InvokeFunc(names);
-    public bool AddTransientStrategy(string presetName, string moduleTypeName, string trackName, string value)
-        => _addTransientStrategy.HasFunction && _addTransientStrategy.InvokeFunc(presetName, moduleTypeName, trackName, value);
-
-    public bool Generate(Vector3 centerWorld, float radius, bool writeToFile)
-        => _generate.HasFunction && _generate.InvokeFunc(centerWorld, radius, writeToFile);
-    public TaskStatus GetGenerationStatus() => _getGenerationStatus.HasFunction ? _getGenerationStatus.InvokeFunc() : TaskStatus.Canceled;
-    public bool HasTempMap() => _hasTempMap.HasFunction && _hasTempMap.InvokeFunc();
-    public bool ClearTempMap() => _clearTempMap.HasFunction && _clearTempMap.InvokeFunc();
-    public BitmapQuality? EvaluateTempMapQuality() => _evaluateTempMapQuality.HasFunction ? _evaluateTempMapQuality.InvokeFunc() : null;
+    [Ipc("ObstacleMap.*")] public partial bool Generate(Vector3 centerWorld, float radius, bool writeToFile);
+    [Ipc("ObstacleMap.*", Fallback = TaskStatus.Canceled)] public partial TaskStatus GetGenerationStatus();
+    [Ipc("ObstacleMap.*")] public partial bool HasTempMap();
+    [Ipc("ObstacleMap.*")] public partial bool ClearTempMap();
+    [Ipc("ObstacleMap.*")] public partial BitmapQuality? EvaluateTempMapQuality();
 
     public readonly record struct BitmapQuality(
         float BlockedFraction, // amount of cells blocked (higher = less navigable)

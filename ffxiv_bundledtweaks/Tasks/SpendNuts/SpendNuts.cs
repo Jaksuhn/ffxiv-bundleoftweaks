@@ -10,7 +10,7 @@ using static ComplexTweaks.Tasks.SpendNuts.NutShopPlanner;
 namespace ComplexTweaks.Tasks.SpendNuts;
 
 [RunnableTask]
-[Requires(Ipc.Navmesh | Ipc.AutoRetainer | Ipc.Lifestream)]
+[Requires<NavmeshIPC>, Requires<AutoRetainerIPC>, Requires<LifestreamIPC>]
 public sealed class SpendNuts : TaskBase {
     protected override async Task Execute() {
         using var scope = BeginScope(nameof(SpendNuts));
@@ -114,7 +114,7 @@ public sealed class SpendNuts : TaskBase {
         await WaitWhile(() => IObjectTable.Get().LocalPlayer.IsBusy, "WaitForIdle");
 
         Status = "AutoRetainer expert delivery";
-        ErrorIf(!AutoRetainerIPC.Get().EnqueueGCInitiation(), "AutoRetainer GC IPC unavailable");
+        AutoRetainerIPC.Get().EnqueueGCInitiation();
         await WaitUntil(AutoRetainerIPC.Get().IsBusy, "WaitForAutoRetainerStart", timeout: TimeSpan.FromSeconds(10));
         await WaitWhile(AutoRetainerIPC.Get().IsBusy, "WaitForAutoRetainerDelivery");
     }

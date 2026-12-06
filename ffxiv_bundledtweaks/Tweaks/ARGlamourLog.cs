@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace ComplexTweaks.Tweaks;
 
-[Requires(Ipc.AutoRetainer | Ipc.Lifestream | Ipc.GlamourLog)]
+[Requires<AutoRetainerIPC>, Requires<LifestreamIPC>, Requires<GlamourLogIPC>]
 public class ARGlamourLog : ARTweak {
     public override string Name => "AutoRetainer x GlamourLog";
     public override string Description => "On CharacterPostProcess, go to the inn and store any outfit pieces.";

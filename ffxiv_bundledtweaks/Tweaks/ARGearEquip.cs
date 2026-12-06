@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace ComplexTweaks.Tweaks;
 
-[Requires(Ipc.AutoRetainer)]
+[Requires<AutoRetainerIPC>]
 public class ARGearEquip : ARTweak {
     public override string Name => "Auto Retainer Gear Equip";
     public override string Description => "On CharacterPostProcess, equip recommended gear and update the current gearset if needed.";

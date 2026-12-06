@@ -8,7 +8,7 @@ public class ARQuestingConfiguration {
     [BoolConfig] public bool ReturnHome = true;
 }
 
-[Requires(Ipc.AutoRetainer | Ipc.Lifestream | Ipc.Questionable)]
+[Requires<AutoRetainerIPC>, Requires<LifestreamIPC>, Requires<QuestionableIPC>]
 public class ARQuesting : ARTweak<ARQuestingConfiguration> {
     public override string Name => "AutoRetainer x Questionable";
     public override string Description => "On CharacterPostProcess, do any seasonal quests that are available.";

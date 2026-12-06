@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace ComplexTweaks.Tasks.SonarKiller;
 
 [RunnableTask]
-[Requires(Ipc.BossMod | Ipc.Navmesh)]
+[Requires<BossModIPC>, Requires<NavmeshIPC>]
 public sealed class SonarKiller : KillFlag {
     private readonly int maxLevel;
 

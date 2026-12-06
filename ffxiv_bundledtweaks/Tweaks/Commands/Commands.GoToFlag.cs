@@ -8,7 +8,7 @@ public partial class CommandsConfiguration {
 }
 
 public partial class Commands : Tweak<CommandsConfiguration> {
-    [Requires(Ipc.Navmesh)]
+    [Requires<NavmeshIPC>]
     [CommandHandler(["/gotoflag", "/gtf"], "Goes to flag location", nameof(Config.EnableGoToFlag))]
     internal void OnGoToFlagCommand(string _, string __) => Svc.Automation.Start(new GoToFlagTask());
 

@@ -22,7 +22,7 @@ public abstract partial class Tweak : ITweak {
         PackId = TweakActivation.PackId;
         IncompatibilityWarnings = [.. CachedType.GetCustomAttributes<IncompatibilityWarningAttribute>()];
 
-        Requirements = IPCRegistry.Get().GetMany([.. CachedType.GetCustomAttributes<RequiresAttribute>().SelectMany(r => r.Id.Flags).Where(id => id != Ipc.None).Distinct()]);
+        Requirements = IPCRegistry.Get().Required(CachedType);
         RequiredClientStructsVersion = (CachedType.GetCustomAttribute<RequiresClientStructsAttribute>()?.MinVersion ?? 0, CachedType.GetCustomAttribute<RequiresClientStructsAttribute>()?.MaxVersion ?? uint.MaxValue);
         var disabledAttr = CachedType.GetCustomAttribute<DisabledAttribute>();
         Disabled = disabledAttr != null;
@@ -378,7 +378,7 @@ public abstract partial class Tweak // Config / Commands
         if (!IsCommandConfigEnabled(attr))
             return false;
 
-        var missing = GetMissingCommandRequirements(methodInfo);
+        var missing = IPCRegistry.Get().GetMissing(methodInfo);
         if (missing.Length == 0)
             return true;
 
@@ -403,12 +403,6 @@ public abstract partial class Tweak // Config / Commands
             ?? throw new InvalidOperationException($"Configuration field {attr.ConfigFieldName} in {CachedConfigType.Name} not found.");
     }
 
-    private static BaseIPC[] GetMissingCommandRequirements(MethodInfo methodInfo) {
-        var reqs = methodInfo.GetCustomAttributes<RequiresAttribute>().SelectMany(r => r.Id.Flags).Where(id => id != Ipc.None).Distinct().ToArray();
-        if (reqs.Length == 0)
-            return [];
-        return IPCRegistry.Get().AreAllLoaded(reqs) ? [] : IPCRegistry.Get().GetMissing(reqs);
-    }
 
     protected void DrawCommands() {
         var commandHandlers = CommandHandlers
@@ -442,7 +436,7 @@ public abstract partial class Tweak // Config / Commands
     private void EnableCommand(string command, string helpMessage, MethodInfo methodInfo) {
         var originalHandler = methodInfo.CreateDelegate<IReadOnlyCommandInfo.HandlerDelegate>(this);
         void handler(string cmd, string args) {
-            var missing = GetMissingCommandRequirements(methodInfo);
+            var missing = IPCRegistry.Get().GetMissing(methodInfo);
             if (missing.Length > 0) {
                 ModuleMessage($"Command {cmd} requires: {string.Join(", ", missing.Select(ipc => ipc.Name))}");
                 return;

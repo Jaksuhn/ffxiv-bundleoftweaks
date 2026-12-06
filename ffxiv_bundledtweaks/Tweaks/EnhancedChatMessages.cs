@@ -36,8 +36,8 @@ public partial class EnhancedChatMessages : Tweak<EnhancedChatMessagesConfigurat
 
     public enum MapLinkAction {
         Teleport,
-        [Requires(Ipc.Navmesh)] GoToFlag,
-        [Requires(Ipc.Navmesh | Ipc.BossMod)] KillFlag,
+        [Requires<NavmeshIPC>] GoToFlag,
+        [Requires<NavmeshIPC>, Requires<BossModIPC>] KillFlag,
     }
 
     private DalamudLinkPayload _worldLinkPayload = null!;

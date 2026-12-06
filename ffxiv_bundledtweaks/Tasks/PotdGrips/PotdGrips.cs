@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 namespace ComplexTweaks.Tasks.PotdGrips;
 
 [RunnableTask]
-[Requires(Ipc.BossMod | Ipc.Navmesh)]
+[Requires<BossModIPC>, Requires<NavmeshIPC>]
 public sealed class PotdGrips(string args) : TaskBase {
     private const uint SouthShroud = 153;
     private const uint EntryHall = 570;

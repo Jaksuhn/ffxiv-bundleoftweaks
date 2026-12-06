@@ -1,13 +1,7 @@
-using Dalamud.Plugin.Ipc;
-
 namespace ComplexTweaks.IPC;
 
 // reminding myself but the docs are in installedPlugins/Knightshopper/<ver>/docs/IPC.md
-public sealed class KnightshopperIPC : BaseIPC, IPluginService {
-    public override Ipc Id => Ipc.Knightshopper;
-    public override string Name => "Knightshopper";
-    public override string Repo => Dynamis + "knightmore";
-
+public sealed partial class KnightshopperIPC() : BaseIPC("Knightshopper", Dynamis + "knightmore"), IPluginService {
     public enum CurrencyId {
         BicolorGemstone = 0,
         Gil = 2,
@@ -51,46 +45,29 @@ public sealed class KnightshopperIPC : BaseIPC, IPluginService {
         public bool IsFinished => State is PurchaseState.Succeeded or PurchaseState.Failed or PurchaseState.Cancelled or PurchaseState.Unknown;
     }
 
-    private readonly ICallGateSubscriber<int> _apiVersion;
-    private readonly ICallGateSubscriber<bool> _isBusy;
-    private readonly ICallGateSubscriber<int, (int Result, Guid OperationId, string Message)> _start;
-    private readonly ICallGateSubscriber<int, (Guid Id, string Name)[]> _getShoppingLists;
-    private readonly ICallGateSubscriber<Guid, (int State, int CurrentIndex, int TotalItems, uint CurrentItemId, string Message)> _getStatus;
-    private readonly ICallGateSubscriber<Guid, bool> _cancel;
+    [Ipc(Fallback = -1)] private partial int ApiVersion();
+    [Ipc("Purchase.Start")] private partial (int Result, Guid OperationId, string Message) StartRaw(CurrencyId currency);
+    [Ipc("Purchase.GetStatus")] private partial (int State, int CurrentIndex, int TotalItems, uint CurrentItemId, string Message) GetStatusRaw(Guid operationId);
+    [Ipc("List.*")] private partial (Guid Id, string Name)[]? GetShoppingLists(CurrencyId currency); // null = older version without lists
 
-    public KnightshopperIPC() {
-        _apiVersion = Svc.Interface.GetIpcSubscriber<int>("Knightshopper.ApiVersion");
-        _isBusy = Svc.Interface.GetIpcSubscriber<bool>("Knightshopper.IsBusy");
-        _start = Svc.Interface.GetIpcSubscriber<int, (int Result, Guid OperationId, string Message)>("Knightshopper.Purchase.Start");
-        _getShoppingLists = Svc.Interface.GetIpcSubscriber<int, (Guid Id, string Name)[]>("Knightshopper.List.GetShoppingLists");
-        _getStatus = Svc.Interface.GetIpcSubscriber<Guid, (int State, int CurrentIndex, int TotalItems, uint CurrentItemId, string Message)>("Knightshopper.Purchase.GetStatus");
-        _cancel = Svc.Interface.GetIpcSubscriber<Guid, bool>("Knightshopper.Purchase.Cancel");
-    }
+    public bool IsAvailable => ApiVersion() >= 0;
+    [Ipc] public partial bool IsBusy { get; }
 
-    public bool IsAvailable => _apiVersion.HasFunction;
-    public bool IsBusy => _isBusy.HasFunction && _isBusy.InvokeFunc();
-
-    public bool HasShoppingList(CurrencyId currency) {
-        if (!IsAvailable)
-            return false;
-        if (!_getShoppingLists.HasFunction)
-            return true;
-        return _getShoppingLists.InvokeFunc((int)currency).Length > 0;
-    }
+    public bool HasShoppingList(CurrencyId currency) => IsAvailable && GetShoppingLists(currency) is not { Length: 0 };
 
     public StartResponse Start(CurrencyId currency) {
-        if (!_start.HasFunction)
+        if (!IsAvailable)
             return new(StartResult.NotReady, Guid.Empty, "Knightshopper not loaded");
-        var r = _start.InvokeFunc((int)currency);
+        var r = StartRaw(currency);
         return new((StartResult)r.Result, r.OperationId, r.Message);
     }
 
     public PurchaseStatus GetStatus(Guid operationId) {
-        if (!_getStatus.HasFunction)
+        if (!IsAvailable)
             return new(PurchaseState.Unknown, 0, 0, 0, "Knightshopper not loaded");
-        var s = _getStatus.InvokeFunc(operationId);
+        var s = GetStatusRaw(operationId);
         return new((PurchaseState)s.State, s.CurrentIndex, s.TotalItems, s.CurrentItemId, s.Message);
     }
 
-    public bool Cancel(Guid operationId) => _cancel.HasFunction && _cancel.InvokeFunc(operationId);
+    [Ipc("Purchase.*")] public partial bool Cancel(Guid operationId);
 }

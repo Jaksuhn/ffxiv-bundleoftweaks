@@ -13,7 +13,7 @@ public partial class CommandsConfiguration {
 }
 
 public partial class Commands : Tweak<CommandsConfiguration> {
-    [Requires(Ipc.BossMod | Ipc.Navmesh)]
+    [Requires<BossModIPC>, Requires<NavmeshIPC>]
     [CommandHandler(["/killflag", "/kf"], "Goes to flag, kills hunt mob at destination.", nameof(Config.EnableKillFlag))]
     internal void OnCommandKillFlag(string _, string arguments) => Svc.Automation.Start(new KillFlag(arguments));
 }

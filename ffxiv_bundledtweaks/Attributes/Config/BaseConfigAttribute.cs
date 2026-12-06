@@ -67,9 +67,11 @@ public abstract class BaseConfigAttribute : Attribute {
         using var warningIndent = ImGui.ConfigIndent();
         ImGui.TextV(Colors.Grey2, $"Missing {missingIpcs.Length} of the required plugins for this option to work:");
         foreach (var entry in missingIpcs) {
-            ImGui.TextColoredWrapped(Colors.Grey2, $"{entry.Name}:");
-            ImGui.SameLine();
-            ImGui.CopyableText(entry.Repo);
+            ImGui.TextColoredWrapped(Colors.Grey2, entry.Repo == null ? entry.Name : $"{entry.Name}:");
+            if (entry.Repo != null) {
+                ImGui.SameLine();
+                ImGui.CopyableText(entry.Repo);
+            }
         }
     }
 }

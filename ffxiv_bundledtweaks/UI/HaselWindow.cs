@@ -156,9 +156,11 @@ public partial class HaselWindow : Window {
             ImGui.SameLine();
             ImGui.TextV(Colors.Grey2, $"Missing {tweak.Requirements.Count(r => !r.IsLoaded)} of the required plugins for this feature to work:");
             foreach (var entry in tweak.Requirements.Where(r => !r.IsLoaded)) {
-                ImGui.TextColoredWrapped(Colors.Grey2, $"{entry.Name}:");
-                ImGui.SameLine();
-                ImGui.CopyableText(entry.Repo);
+                ImGui.TextColoredWrapped(Colors.Grey2, entry.Repo == null ? entry.Name : $"{entry.Name}:");
+                if (entry.Repo != null) {
+                    ImGui.SameLine();
+                    ImGui.CopyableText(entry.Repo);
+                }
             }
         }
 

@@ -1,7 +1,7 @@
 namespace ComplexTweaks.IPC;
 
 [Ipc("AllaganTools")]
-public sealed partial class AllaganToolsIPC() : BaseIPC("InventoryTools", "https://kamori.goats.dev/Plugin/PluginMaster"), IPluginService {
+public sealed partial class AllaganToolsIPC() : BaseIPC("InventoryTools"), IPluginService {
     [Ipc] public partial bool IsInitialized();
 
     // active character plus its retainers

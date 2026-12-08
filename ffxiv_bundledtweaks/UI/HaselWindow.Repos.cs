@@ -1,3 +1,4 @@
+using System.IO;
 using clib.Ui;
 using ComplexTweaks.Configuration;
 using ComplexTweaks.TweakSystem.Packs;
@@ -23,7 +24,7 @@ public partial class HaselWindow {
 
         ImGui.Text("Tweak repos");
         ImGui.SetNextItemWidth(-80);
-        ImGui.InputText("##RepoUrl", ref _repoUrl, 300);
+        ImGui.InputTextWithHint("##RepoUrl", "GitHub repo URL or path to a local tweaks.dll", ref _repoUrl, 300);
         ImGui.SameLine();
         if (ImGui.Button("Add"))
             AddRepo();
@@ -67,6 +68,13 @@ public partial class HaselWindow {
     }
 
     private void AddRepo() {
+        var path = _repoUrl.Trim().Trim('"');
+        if (path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && File.Exists(path)) {
+            TweakPackService.Get().Add(new TweakRepo { Url = path, LocalPath = Path.GetFullPath(path) });
+            _repoUrl = "";
+            return;
+        }
+
         if (!GitHubPackClient.TryParse(_repoUrl, out var owner, out var name)) {
             return;
         }

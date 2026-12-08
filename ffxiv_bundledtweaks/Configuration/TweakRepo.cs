@@ -6,6 +6,7 @@ public sealed class TweakRepo {
     public string Name = "";
     public string? InstalledTag;
     public string? LastError;
+    public string? LocalPath;
 
-    public string Id => $"{Owner}/{Name}";
+    public string Id => LocalPath ?? $"{Owner}/{Name}";
 }

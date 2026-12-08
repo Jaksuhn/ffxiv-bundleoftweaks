@@ -1,5 +1,6 @@
 using ComplexTweaks.Configuration;
 using ComplexTweaks.TweakSystem.Packs;
+using Dalamud.Interface.ImGuiNotification;
 using System.IO;
 using System.Reflection;
 using System.Threading;
@@ -10,6 +11,7 @@ namespace ComplexTweaks.Services;
 public sealed class TweakPackService : IPluginService, IAsyncDisposable {
     private readonly Dictionary<string, LoadedPack> _loaded = [];
     private readonly HashSet<string> _updating = [];
+    private readonly Dictionary<string, FileSystemWatcher> _watchers = [];
 
     public TweakPackService() {
         foreach (var repo in ConfigService.Get().Config.Repos)
@@ -27,6 +29,10 @@ public sealed class TweakPackService : IPluginService, IAsyncDisposable {
     }
 
     public void QueueUpdate(TweakRepo repo) {
+        if (repo.LocalPath != null) {
+            Reload(repo);
+            return;
+        }
         if (!_updating.Add(repo.Id))
             return;
         _ = UpdateCore(repo);
@@ -34,16 +40,20 @@ public sealed class TweakPackService : IPluginService, IAsyncDisposable {
 
     public void Reload(TweakRepo repo) {
         Unload(repo);
-        if (!TryLoadInstalled(repo) && repo.LastError == null)
+        if (repo.LocalPath != null)
+            LoadLocal(repo);
+        else if (!TryLoadInstalled(repo) && repo.LastError == null)
             repo.LastError = "No cached tweaks.dll.";
         ConfigService.Get().Save();
     }
 
     public void Remove(TweakRepo repo) {
         Unload(repo);
+        if (_watchers.Remove(repo.Id, out var watcher))
+            watcher.Dispose();
         ConfigService.Get().Config.Repos.Remove(repo);
         var directory = Path.Combine(CacheRoot, repo.Owner, repo.Name);
-        if (Directory.Exists(directory))
+        if (repo.LocalPath == null && Directory.Exists(directory))
             Directory.Delete(directory, recursive: true);
         ConfigService.Get().Save();
     }
@@ -51,6 +61,9 @@ public sealed class TweakPackService : IPluginService, IAsyncDisposable {
     public bool IsUpdating(TweakRepo repo) => _updating.Contains(repo.Id);
 
     public ValueTask DisposeAsync() {
+        foreach (var watcher in _watchers.Values)
+            watcher.Dispose();
+        _watchers.Clear();
         foreach (var repo in ConfigService.Get().Config.Repos.ToArray())
             Unload(repo);
         return ValueTask.CompletedTask;
@@ -124,6 +137,63 @@ public sealed class TweakPackService : IPluginService, IAsyncDisposable {
         repo.LastError = null;
         LoadFile(repo, path);
         return true;
+    }
+
+    private void LoadLocal(TweakRepo repo) {
+        var path = repo.LocalPath!;
+        Watch(repo, path);
+        if (!File.Exists(path)) {
+            repo.LastError = "File not found.";
+            return;
+        }
+
+        TweakPackInspection inspection;
+        try {
+            inspection = TweakPackMetadata.Inspect(path);
+        }
+        catch (IOException ex) {
+            repo.LastError = ex.Message;
+            return;
+        }
+        if (!inspection.Ok) {
+            repo.LastError = inspection.Error;
+            return;
+        }
+
+        repo.InstalledTag = $"local @ {File.GetLastWriteTime(path):HH:mm:ss}";
+        repo.LastError = null;
+        LoadFile(repo, path);
+    }
+
+    private void Watch(TweakRepo repo, string path) {
+        var directory = Path.GetDirectoryName(path);
+        if (_watchers.ContainsKey(repo.Id) || !Directory.Exists(directory))
+            return;
+
+        var watcher = new FileSystemWatcher(directory, Path.GetFileName(path)) {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
+        };
+        // builds fire several events per write, so only the last one within 500ms reloads
+        var version = 0;
+        void OnChanged(object _, FileSystemEventArgs __) {
+            var current = Interlocked.Increment(ref version);
+            IFramework.Get().RunOnTick(() => {
+                if (current != Volatile.Read(ref version) || !ConfigService.Get().Config.Repos.Contains(repo))
+                    return;
+                Reload(repo);
+                var ok = repo.LastError == null;
+                INotificationManager.Get().AddNotification(new Notification {
+                    Title = $"{Svc.Interface.Manifest.Name} - {Path.GetFileName(path)}",
+                    Content = ok ? $"Reloaded {(_loaded.TryGetValue(repo.Id, out var pack) ? pack.Tweaks.Count : 0)} tweaks" : $"Reload failed: {repo.LastError}",
+                    Type = ok ? NotificationType.Success : NotificationType.Error,
+                });
+            }, TimeSpan.FromMilliseconds(500));
+        }
+        watcher.Changed += OnChanged;
+        watcher.Created += OnChanged;
+        watcher.Renamed += OnChanged;
+        watcher.EnableRaisingEvents = true;
+        _watchers[repo.Id] = watcher;
     }
 
     private void LoadFile(TweakRepo repo, string path) {

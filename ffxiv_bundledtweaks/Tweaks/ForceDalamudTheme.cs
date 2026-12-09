@@ -33,8 +33,6 @@ public unsafe class ForceDalamudTheme : Tweak<ForceDalamudThemeConfiguration> {
     private delegate void PushColorU32Delegate(ImGuiCol idx, uint col);
     private delegate void PushVarFloatDelegate(ImGuiStyleVar idx, float val);
     private delegate void PushVarVec2Delegate(ImGuiStyleVar idx, Vector2 val);
-    private delegate byte BeginDelegate(byte* name, byte* open, ImGuiWindowFlags flags);
-    private delegate void EndDelegate();
     private delegate void AddLineDelegate(nint self, Vector2 p1, Vector2 p2, uint col, float thickness);
     private delegate void AddRectDelegate(nint self, Vector2 min, Vector2 max, uint col, float rounding, ImDrawFlags flags, float thickness);
     private delegate void AddRectFilledDelegate(nint self, Vector2 min, Vector2 max, uint col, float rounding, ImDrawFlags flags);
@@ -45,8 +43,6 @@ public unsafe class ForceDalamudTheme : Tweak<ForceDalamudThemeConfiguration> {
     private Hook<PushColorU32Delegate>? PushColorU32Hook { get; set; }
     private Hook<PushVarFloatDelegate>? PushVarFloatHook { get; set; }
     private Hook<PushVarVec2Delegate>? PushVarVec2Hook { get; set; }
-    private Hook<BeginDelegate>? BeginHook { get; set; }
-    private Hook<EndDelegate>? EndHook { get; set; }
     private Hook<AddLineDelegate>? AddLineHook { get; set; }
     private Hook<AddRectDelegate>? AddRectHook { get; set; }
     private Hook<AddRectFilledDelegate>? AddRectFilledHook { get; set; }
@@ -54,7 +50,6 @@ public unsafe class ForceDalamudTheme : Tweak<ForceDalamudThemeConfiguration> {
     private Hook<AddTextFontDelegate>? AddTextFontHook { get; set; }
 
     private bool _blocking;
-    private int _depth;
     private readonly Dictionary<string, Palette> _palettes = []; // per plugin: rgb it tried to push (bit 24 set for text slots) -> the style colour substituted
     private Palette? _palette;
 
@@ -76,7 +71,6 @@ public unsafe class ForceDalamudTheme : Tweak<ForceDalamudThemeConfiguration> {
     // each plugin's UiBuilder subscribes UiBuilder.OnDraw to InterfaceManager.Draw; a marker before each tells the hooks who is drawing
     private sealed class Marker(ForceDalamudTheme owner, string? plugin, bool end = false) {
         public void Invoke() {
-            owner._depth = 0;
             owner._blocking = plugin != null && owner.Config.Plugins.Contains(plugin);
             owner._palette = owner._blocking && owner.Config.RemapDrawColours ? (owner._palettes.TryGetValue(plugin!, out var p) ? p : owner._palettes[plugin!] = new()) : null;
             if (end && !ReferenceEquals(owner._drawField.GetValue(owner._interfaceManager), owner._lastWritten))
@@ -90,8 +84,6 @@ public unsafe class ForceDalamudTheme : Tweak<ForceDalamudThemeConfiguration> {
         PushColorU32Hook = IGameInteropProvider.Get().HookFromAddress<PushColorU32Delegate>(NativeLibrary.GetExport(lib, "igPushStyleColor_U32"), PushColorU32);
         PushVarFloatHook = IGameInteropProvider.Get().HookFromAddress<PushVarFloatDelegate>(NativeLibrary.GetExport(lib, "igPushStyleVar_Float"), PushVarFloat);
         PushVarVec2Hook = IGameInteropProvider.Get().HookFromAddress<PushVarVec2Delegate>(NativeLibrary.GetExport(lib, "igPushStyleVar_Vec2"), PushVarVec2);
-        BeginHook = IGameInteropProvider.Get().HookFromAddress<BeginDelegate>(NativeLibrary.GetExport(lib, "igBegin"), Begin);
-        EndHook = IGameInteropProvider.Get().HookFromAddress<EndDelegate>(NativeLibrary.GetExport(lib, "igEnd"), End);
         // don't do circles and gradient rects cause they're often on those pill buttons and it ruins them
         AddLineHook = IGameInteropProvider.Get().HookFromAddress<AddLineDelegate>(NativeLibrary.GetExport(lib, "ImDrawList_AddLine"), (self, p1, p2, col, t) => AddLineHook!.Original(self, p1, p2, Remap(col, false), t));
         AddRectHook = IGameInteropProvider.Get().HookFromAddress<AddRectDelegate>(NativeLibrary.GetExport(lib, "ImDrawList_AddRect"), (self, min, max, col, r, f, t) => AddRectHook!.Original(self, min, max, Remap(col, false), r, f, t));
@@ -225,17 +217,8 @@ public unsafe class ForceDalamudTheme : Tweak<ForceDalamudThemeConfiguration> {
         return best;
     }
 
-    private byte Begin(byte* name, byte* open, ImGuiWindowFlags flags) {
-        _depth++;
-        return BeginHook!.Original(name, open, flags);
-    }
-
-    private void End() {
-        _depth--;
-        EndHook!.Original();
-    }
-
-    private bool BlockSpacing => _blocking && Config.BlockSpacing && _depth <= 0;
+    // only pushes made outside any window (e.g. a Window.PreDraw theme scope) - between windows ImGui's current window is the implicit fallback
+    private bool BlockSpacing => _blocking && Config.BlockSpacing && ImGuiP.GetCurrentWindow().IsFallbackWindow;
 
     private void PushVarVec2(ImGuiStyleVar idx, Vector2 val) {
         if (BlockSpacing) {

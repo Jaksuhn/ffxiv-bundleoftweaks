@@ -12,12 +12,16 @@ namespace ComplexTweaks.Tweaks;
 public class ForceDalamudThemeConfiguration {
     [BoolConfig(Description = "Block text and plot colour pushes.")]
     public bool BlockTextColours = false;
+
     [BoolConfig(Description = "Block rounding and border size overrides.")]
     public bool BlockRounding = true;
+
     [BoolConfig(Description = "Block window-wide padding/spacing overrides.")]
     public bool BlockSpacing = true;
+
     [BoolConfig(Description = "Recolour custom-drawn shapes/text that reuse a colour the plugin tried to push.")]
     public bool RemapDrawColours = true;
+
     public HashSet<string> Plugins = [];
 }
 

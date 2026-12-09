@@ -45,18 +45,19 @@ public class ChatChannelConfigAttribute : BaseConfigAttribute {
         Custom
     }
 
+    private (XivChatType Type, string Name)[]? _chatTypes;
+
     public override void Draw(Tweak tweak, object config, FieldInfo fieldInfo) {
         var value = (List<XivChatType>)fieldInfo.GetValue(config)!;
-        var attr = fieldInfo.GetCustomAttribute<BaseConfigAttribute>();
 
-        ImGui.Text(fieldInfo.Name.SplitWords());
+        ImGui.Text(FieldLabel(fieldInfo));
 
         using var indent = ImGui.ConfigIndent();
 
-        var chatTypes = Mode switch {
-            ChatChannelMode.All => [.. Enum.GetValues<XivChatType>()],
-            ChatChannelMode.PlayerChat => [.. PlayerChatChannels],
-            ChatChannelMode.Custom => CustomChannels?.ToList() ?? [],
+        var chatTypes = _chatTypes ??= Mode switch {
+            ChatChannelMode.All => [.. Enum.GetValues<XivChatType>().Select(t => (t, t.ToString()))],
+            ChatChannelMode.PlayerChat => [.. PlayerChatChannels.Select(t => (t, t.ToString()))],
+            ChatChannelMode.Custom => [.. (CustomChannels ?? []).Select(t => (t, t.ToString()))],
             _ => throw new ArgumentOutOfRangeException($"Invalid {nameof(ChatChannelMode)}")
         };
 
@@ -66,26 +67,26 @@ public class ChatChannelConfigAttribute : BaseConfigAttribute {
         var availableWidth = ImGui.GetContentRegionAvail().X;
 
         // Calculate max width needed for any chat type name
-        var maxTextWidth = chatTypes.Max(ct => ImGui.CalcTextSize(ct.ToString()).X);
+        var maxTextWidth = chatTypes.Max(ct => ImGui.CalcTextSize(ct.Name).X);
         var itemWidth = checkboxWidth + spacing + maxTextWidth;
 
         // Calculate how many columns we can fit, with a minimum width per column
         var minColumnWidth = itemWidth + spacing * 2; // Add extra spacing for padding
         var columns = Math.Max(1, (int)(availableWidth / minColumnWidth));
-        var rows = (int)Math.Ceiling(chatTypes.Count / (float)columns);
+        var rows = (int)Math.Ceiling(chatTypes.Length / (float)columns);
 
         if (ImGui.BeginTable("ChatChannels", columns, ImGuiTableFlags.NoBordersInBody)) {
             for (var row = 0; row < rows; row++) {
                 ImGui.TableNextRow();
                 for (var col = 0; col < columns; col++) {
                     var index = row * columns + col;
-                    if (index >= chatTypes.Count) break;
+                    if (index >= chatTypes.Length) break;
 
                     ImGui.TableNextColumn();
-                    var chatType = chatTypes[index];
+                    var (chatType, name) = chatTypes[index];
                     var isSelected = value.Contains(chatType);
 
-                    if (ImGui.Checkbox($"{chatType}##{chatType}", ref isSelected)) {
+                    if (ImGui.Checkbox(name, ref isSelected)) {
                         if (isSelected)
                             value.Add(chatType);
                         else
@@ -97,7 +98,7 @@ public class ChatChannelConfigAttribute : BaseConfigAttribute {
             ImGui.EndTable();
         }
 
-        if (!attr?.Description.IsEmpty ?? false)
-            ImGui.TextColoredWrapped(Colors.Grey, attr!.Description);
+        if (!Description.IsEmpty)
+            ImGui.TextColoredWrapped(Colors.Grey, Description);
     }
 }

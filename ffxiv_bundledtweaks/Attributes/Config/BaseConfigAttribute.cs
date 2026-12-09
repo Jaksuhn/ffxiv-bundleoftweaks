@@ -2,6 +2,7 @@ using Dalamud.Interface;
 using Dalamud.Bindings.ImGui;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace ComplexTweaks.Attributes.Config;
 
@@ -10,18 +11,25 @@ public abstract class BaseConfigAttribute : Attribute {
     public string Description = string.Empty;
     public string DependsOn = string.Empty;
 
+    // weak so tweak pack types can still unload
+    private static readonly ConditionalWeakTable<Type, (FieldInfo Field, BaseConfigAttribute Attr, FieldInfo? DependsOn)[]> _fields = [];
+
+    public static (FieldInfo Field, BaseConfigAttribute Attr, FieldInfo? DependsOn)[] Fields(Type configType)
+        => _fields.GetValue(configType, t => [.. t.GetFields()
+            .Select(f => (Field: f, Attr: f.GetCustomAttribute<BaseConfigAttribute>()))
+            .Where(x => x.Attr != null)
+            .Select(x => (x.Field, x.Attr!, x.Attr!.DependsOn.IsEmpty ? null : t.GetField(x.Attr.DependsOn)))]);
+
     public abstract void Draw(Tweak tweak, object config, FieldInfo fieldInfo);
 
-    protected void OnChangeInternal(Tweak tweak, FieldInfo fieldInfo) {
-        tweak.CachedType.GetMethod(nameof(Tweak.OnConfigChangeInternal), BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(tweak, [fieldInfo.Name]);
-    }
+    private string? _fieldLabel;
+    protected string FieldLabel(FieldInfo fieldInfo) => _fieldLabel ??= fieldInfo.Name.SplitWords();
 
-    protected static void DrawConfigInfos(FieldInfo fieldInfo) {
-        var attributes = fieldInfo.GetCustomAttributes<ConfigInfoAttribute>();
-        if (!attributes.Any())
-            return;
+    protected static void OnChangeInternal(Tweak tweak, FieldInfo fieldInfo) => tweak.OnConfigChangeInternal(fieldInfo.Name);
 
-        foreach (var attribute in attributes) {
+    private ConfigInfoAttribute[]? _infos;
+    protected void DrawConfigInfos(FieldInfo fieldInfo) {
+        foreach (var attribute in _infos ??= [.. fieldInfo.GetCustomAttributes<ConfigInfoAttribute>()]) {
             ImGui.SameLine();
             ImGui.Icon(attribute.Icon, attribute.Color);
             if (ImGui.IsItemHovered())
@@ -29,16 +37,15 @@ public abstract class BaseConfigAttribute : Attribute {
         }
     }
 
-    protected static bool TryReset(Tweak tweak, object config, FieldInfo fieldInfo) {
-        var defaultValue = fieldInfo.GetValue(Activator.CreateInstance(config.GetType())!);
-        if (defaultValue is null)
-            return false;
-
-        if (!DrawResetButton(FormatDefault(defaultValue)))
+    private (object? Value, string Text)? _default;
+    protected bool TryReset(Tweak tweak, object config, FieldInfo fieldInfo) {
+        _default ??= fieldInfo.GetValue(Activator.CreateInstance(config.GetType())!) is { } v ? (v, FormatDefault(v)) : (null, string.Empty);
+        var (defaultValue, text) = _default.Value;
+        if (defaultValue is null || !DrawResetButton(text))
             return false;
 
         fieldInfo.SetValue(config, defaultValue);
-        tweak.CachedType.GetMethod(nameof(Tweak.OnConfigChangeInternal), BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(tweak, [fieldInfo.Name]);
+        OnChangeInternal(tweak, fieldInfo);
         return true;
     }
 

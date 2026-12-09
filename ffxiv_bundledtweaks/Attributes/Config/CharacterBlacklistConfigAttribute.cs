@@ -8,7 +8,6 @@ namespace ComplexTweaks.Attributes.Config;
 public class CharacterBlacklistConfigAttribute : BaseConfigAttribute {
     public override void Draw(Tweak tweak, object config, FieldInfo fieldInfo) {
         var value = (List<ulong>)fieldInfo.GetValue(config)!;
-        var attr = fieldInfo.GetCustomAttribute<BaseConfigAttribute>();
 
         ImGui.DrawSection($"Character Blacklist ({value.Count} excluded)");
 
@@ -34,7 +33,7 @@ public class CharacterBlacklistConfigAttribute : BaseConfigAttribute {
             OnChangeInternal(tweak, fieldInfo);
         }
 
-        if (!attr?.Description.IsEmpty ?? false)
-            ImGui.TextColoredWrapped(Colors.Grey, attr!.Description);
+        if (!Description.IsEmpty)
+            ImGui.TextColoredWrapped(Colors.Grey, Description);
     }
 }

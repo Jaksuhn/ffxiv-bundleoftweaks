@@ -9,11 +9,12 @@ namespace ComplexTweaks.Attributes.Config;
 public class StringConfigAttribute : BaseConfigAttribute {
     public string IsRegex = string.Empty;
 
+    private FieldInfo? _isRegexField;
+
     public override void Draw(Tweak tweak, object config, FieldInfo fieldInfo) {
         var value = (string)fieldInfo.GetValue(config)!;
-        var attr = fieldInfo.GetCustomAttribute<BaseConfigAttribute>();
 
-        ImGui.Text(fieldInfo.Name.SplitWords());
+        ImGui.Text(FieldLabel(fieldInfo));
 
         if (ImGui.InputText("##Input", ref value, 500)) {
             fieldInfo.SetValue(config, value);
@@ -24,7 +25,7 @@ public class StringConfigAttribute : BaseConfigAttribute {
 
         // validate regex if IsRegex is set
         if (!string.IsNullOrEmpty(IsRegex) && !string.IsNullOrEmpty(value)) {
-            if (config.GetType().GetField(IsRegex) is { } field && field.GetValue(config) is bool b && b) {
+            if ((_isRegexField ??= config.GetType().GetField(IsRegex))?.GetValue(config) is true) {
                 try {
                     _ = new Regex(value);
                     ImGui.SameLine();
@@ -37,7 +38,7 @@ public class StringConfigAttribute : BaseConfigAttribute {
             }
         }
 
-        if (!attr?.Description.IsEmpty ?? false)
-            ImGui.TextColoredWrapped(Colors.Grey, attr!.Description);
+        if (!Description.IsEmpty)
+            ImGui.TextColoredWrapped(Colors.Grey, Description);
     }
 }

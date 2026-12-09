@@ -10,9 +10,8 @@ public class FloatConfigAttribute : BaseConfigAttribute {
 
     public override void Draw(Tweak tweak, object config, FieldInfo fieldInfo) {
         var value = (float)fieldInfo.GetValue(config)!;
-        var attr = fieldInfo.GetCustomAttribute<BaseConfigAttribute>();
 
-        ImGui.Text(fieldInfo.Name.SplitWords());
+        ImGui.Text(FieldLabel(fieldInfo));
 
         using var indent = ImGui.ConfigIndent();
 
@@ -23,7 +22,7 @@ public class FloatConfigAttribute : BaseConfigAttribute {
 
         TryReset(tweak, config, fieldInfo);
 
-        if (!attr?.Description.IsEmpty ?? false)
-            ImGui.TextColoredWrapped(Colors.Grey, attr!.Description);
+        if (!Description.IsEmpty)
+            ImGui.TextColoredWrapped(Colors.Grey, Description);
     }
 }

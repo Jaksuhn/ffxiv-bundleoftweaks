@@ -8,34 +8,35 @@ namespace ComplexTweaks.Attributes.Config;
 public class EnumConfigAttribute : BaseConfigAttribute {
     public bool NoLabel = false;
 
-    public override void Draw(Tweak tweak, object config, FieldInfo fieldInfo) {
-        var enumType = fieldInfo.FieldType;
-        var attr = fieldInfo.GetCustomAttribute<BaseConfigAttribute>();
-        var fieldMissing = IPCRegistry.Get().GetMissing(fieldInfo);
-        var selectedValue = (Enum)fieldInfo.GetValue(config)!;
-        var selectedMissing = IPCRegistry.Get().GetMissing(selectedValue);
-        var missingIpcs = fieldMissing.Concat(selectedMissing).Distinct().ToArray();
+    private (Enum Value, string Name, BaseIPC[] Required)[]? _options;
+    private BaseIPC[]? _fieldRequired;
 
-        string GetOptionLabel(Enum value) => value.ToString();
+    public override void Draw(Tweak tweak, object config, FieldInfo fieldInfo) {
+        var registry = IPCRegistry.Get();
+        _fieldRequired ??= registry.Required(fieldInfo);
+        _options ??= [.. Enum.GetValues(fieldInfo.FieldType).Cast<Enum>().Select(v => (v, v.ToString(), registry.Required(v.GetType().GetField(v.ToString()))))];
+        static BaseIPC[] Missing(IEnumerable<BaseIPC> required) => [.. required.Where(r => !r.IsLoaded)];
+
+        var selectedValue = (Enum)fieldInfo.GetValue(config)!;
+        var selected = Array.Find(_options, o => Equals(o.Value, selectedValue));
+        var missingIpcs = Missing(_fieldRequired.Concat(selected.Required ?? []).Distinct());
 
         if (!NoLabel) {
-            ImGui.Text(!attr?.Label.IsEmpty ?? false ? attr!.Label : fieldInfo.Name.SplitWords());
+            ImGui.Text(!Label.IsEmpty ? Label : FieldLabel(fieldInfo));
         }
 
         using var indent = ImGui.ConfigIndent(!NoLabel);
 
-        var labels = Enum.GetNames(enumType);
-        var comboWidth = labels.Max(n => ImGui.CalcTextSize(n).X) + ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X * 2;
+        var comboWidth = _options.Max(o => ImGui.CalcTextSize(o.Name).X) + ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X * 2;
         ImGui.SetNextItemWidth(comboWidth);
 
-        using (var combo = ImRaii.Combo("##Input", GetOptionLabel(selectedValue))) {
+        using (var combo = ImRaii.Combo("##Input", selected.Name ?? selectedValue.ToString())) {
             if (combo.Success) {
-                foreach (var name in labels) {
-                    var value = (Enum)Enum.Parse(enumType, name);
-                    var valueMissing = IPCRegistry.Get().GetMissing(value);
+                foreach (var (value, name, required) in _options) {
+                    var valueMissing = Missing(required);
                     var unavailable = valueMissing.Length > 0;
 
-                    if (ImGui.Selectable(GetOptionLabel(value), Equals(selectedValue, value), unavailable ? ImGuiSelectableFlags.Disabled : ImGuiSelectableFlags.None) && !unavailable) {
+                    if (ImGui.Selectable(name, Equals(selectedValue, value), unavailable ? ImGuiSelectableFlags.Disabled : ImGuiSelectableFlags.None) && !unavailable) {
                         fieldInfo.SetValue(config, value);
                         OnChangeInternal(tweak, fieldInfo);
                     }
@@ -51,7 +52,7 @@ public class EnumConfigAttribute : BaseConfigAttribute {
 
         DrawMissingIpcs(missingIpcs);
 
-        if (!attr?.Description.IsEmpty ?? false)
-            ImGui.TextColoredWrapped(Colors.Grey, attr!.Description);
+        if (!Description.IsEmpty)
+            ImGui.TextColoredWrapped(Colors.Grey, Description);
     }
 }

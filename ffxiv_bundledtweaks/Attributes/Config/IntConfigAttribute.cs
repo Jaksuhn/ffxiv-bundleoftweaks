@@ -11,9 +11,8 @@ public class IntConfigAttribute : BaseConfigAttribute {
 
     public override void Draw(Tweak tweak, object config, FieldInfo fieldInfo) {
         var value = (int)fieldInfo.GetValue(config)!;
-        var attr = fieldInfo.GetCustomAttribute<BaseConfigAttribute>();
 
-        ImGui.TextV(fieldInfo.Name.SplitWords());
+        ImGui.TextV(FieldLabel(fieldInfo));
         if (SameLine) ImGui.SameLine();
 
         using var indent = ImGui.ConfigIndent(!SameLine);
@@ -25,7 +24,7 @@ public class IntConfigAttribute : BaseConfigAttribute {
 
         TryReset(tweak, config, fieldInfo);
 
-        if (!attr?.Description.IsEmpty ?? false)
-            ImGui.TextColoredWrapped(Colors.Grey, attr!.Description);
+        if (!Description.IsEmpty)
+            ImGui.TextColoredWrapped(Colors.Grey, Description);
     }
 }

@@ -10,9 +10,8 @@ public class ColorConfigAttribute : BaseConfigAttribute {
 
     public override void Draw(Tweak tweak, object config, FieldInfo fieldInfo) {
         var value = (Vector4)fieldInfo.GetValue(config)!;
-        var attr = fieldInfo.GetCustomAttribute<BaseConfigAttribute>();
 
-        ImGui.TextV(fieldInfo.Name.SplitWords());
+        ImGui.TextV(FieldLabel(fieldInfo));
         ImGui.SameLine();
 
         var newColor = ImGuiComponents.ColorPickerWithPalette(1, $"##{fieldInfo.Name}", value, Flags);
@@ -25,7 +24,7 @@ public class ColorConfigAttribute : BaseConfigAttribute {
 
         DrawConfigInfos(fieldInfo);
 
-        if (!attr?.Description.IsEmpty ?? false)
-            ImGui.TextColoredWrapped(Colors.Grey, attr!.Description);
+        if (!Description.IsEmpty)
+            ImGui.TextColoredWrapped(Colors.Grey, Description);
     }
 }

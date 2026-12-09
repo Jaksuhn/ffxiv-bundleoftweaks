@@ -11,9 +11,8 @@ public class StringListConfigAttribute : BaseConfigAttribute {
 
     public override void Draw(Tweak tweak, object config, FieldInfo fieldInfo) {
         var value = fieldInfo.GetValue(config)!;
-        var attr = fieldInfo.GetCustomAttribute<BaseConfigAttribute>();
 
-        ImGui.Text(fieldInfo.Name.SplitWords());
+        ImGui.Text(FieldLabel(fieldInfo));
 
         if (ImGui.InputText("##Input", ref _tempInput, 150, ImGuiInputTextFlags.EnterReturnsTrue)) {
             if (!string.IsNullOrWhiteSpace(_tempInput)) {
@@ -37,7 +36,7 @@ public class StringListConfigAttribute : BaseConfigAttribute {
             }
         }
 
-        if (!attr?.Description.IsEmpty ?? false)
-            ImGui.TextColoredWrapped(Colors.Grey, attr!.Description);
+        if (!Description.IsEmpty)
+            ImGui.TextColoredWrapped(Colors.Grey, Description);
     }
 }

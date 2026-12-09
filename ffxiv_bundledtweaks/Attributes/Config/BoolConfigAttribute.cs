@@ -6,17 +6,13 @@ namespace ComplexTweaks.Attributes.Config;
 
 [AttributeUsage(AttributeTargets.Field)]
 public class BoolConfigAttribute : BaseConfigAttribute {
+    private (string Label, string? Desc, BaseIPC[] Required)? _meta;
+
     public override void Draw(Tweak tweak, object config, FieldInfo fieldInfo) {
         var value = (bool)fieldInfo.GetValue(config)!;
-        var attr = fieldInfo.GetCustomAttribute<BaseConfigAttribute>();
-        var cmdMethod = tweak.CachedType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-            .FirstOrDefault(mi => mi.GetCustomAttribute<CommandHandlerAttribute>()?.ConfigFieldName == fieldInfo.Name);
-        var cmdAttr = cmdMethod?.GetCustomAttribute<CommandHandlerAttribute>();
-        var missingIpcs = IPCRegistry.Get().GetMissing(fieldInfo)
-            .Concat(IPCRegistry.Get().GetMissing(cmdMethod))
-            .Distinct()
-            .ToArray();
-        var label = cmdAttr?.Commands.FirstOrDefault() ?? (!attr?.Label.IsEmpty ?? false ? attr!.Label : fieldInfo.Name.SplitWords());
+        _meta ??= BuildMeta(tweak, fieldInfo);
+        var (label, desc, required) = _meta.Value;
+        var missingIpcs = required.Length == 0 ? required : [.. required.Where(r => !r.IsLoaded)];
 
         if (missingIpcs.Length > 0 && !value) {
             using var disabled = ImRaii.Disabled(true);
@@ -30,7 +26,6 @@ public class BoolConfigAttribute : BaseConfigAttribute {
 
         DrawConfigInfos(fieldInfo);
 
-        var desc = !cmdAttr?.HelpMessage.IsEmpty ?? false ? cmdAttr!.HelpMessage : !attr?.Description.IsEmpty ?? false ? attr!.Description : null;
         if (desc != null) {
             ImGui.PushCursorY(-3);
             using var descriptionIndent = ImGui.ConfigIndent();
@@ -39,5 +34,15 @@ public class BoolConfigAttribute : BaseConfigAttribute {
         }
 
         DrawMissingIpcs(missingIpcs);
+    }
+
+    private (string, string?, BaseIPC[]) BuildMeta(Tweak tweak, FieldInfo fieldInfo) {
+        var cmdMethod = tweak.CachedType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .FirstOrDefault(mi => mi.GetCustomAttribute<CommandHandlerAttribute>()?.ConfigFieldName == fieldInfo.Name);
+        var cmdAttr = cmdMethod?.GetCustomAttribute<CommandHandlerAttribute>();
+        var label = cmdAttr?.Commands.FirstOrDefault() ?? (!Label.IsEmpty ? Label : fieldInfo.Name.SplitWords());
+        var desc = !cmdAttr?.HelpMessage.IsEmpty ?? false ? cmdAttr!.HelpMessage : !Description.IsEmpty ? Description : null;
+        var registry = IPCRegistry.Get();
+        return (label, desc, [.. registry.Required(fieldInfo).Concat(registry.Required(cmdMethod)).Distinct()]);
     }
 }

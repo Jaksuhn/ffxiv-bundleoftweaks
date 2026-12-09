@@ -294,7 +294,7 @@ public unsafe class ForceDalamudTheme : Tweak<ForceDalamudThemeConfiguration> {
         }
         foreach (var p in plugins) {
             var on = Config.Plugins.Contains(p.InternalName);
-            if (ImGui.Checkbox($"{p.Name}##{p.InternalName}", ref on)) {
+            if (ImGui.Checkbox($"{p.Name}{(p.IsDev ? " (dev)" : "")}##{p.InternalName}", ref on)) {
                 if (on) Config.Plugins.Add(p.InternalName);
                 else Config.Plugins.Remove(p.InternalName);
                 ConfigService.Get().Save();

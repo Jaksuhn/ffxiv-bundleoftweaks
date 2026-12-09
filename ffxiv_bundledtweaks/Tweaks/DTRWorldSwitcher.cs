@@ -146,7 +146,7 @@ public class DTRWorldSwitcher : Tweak {
             if (name.Length == 0)
                 continue;
             if (world.RowId == IPlayerState.Get().HomeWorld.RowId)
-                name += $" {SeIconChar.Hyadelyn.ToIconString()}";
+                name += $" {SeIconChar.Hydaelyn.ToIconString()}";
             _worlds.Add(((ushort)world.RowId, name));
         }
 

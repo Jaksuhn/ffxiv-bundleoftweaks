@@ -165,6 +165,14 @@ public partial class MultiboxTools : Tweak<MultiboxToolsConfig> {
         return buttonCount * btn.X + (buttonCount - 1) * spacing + rightPad;
     }
 
+    public HashSet<(string Name, ushort WorldId)> PeerCharacters() {
+        lock (_lock)
+            return [.. (Config.ActAsHub ? _clients.Where(c => c.SessionId != 0).Select(c => c.Snapshot) : _clientPeers).Select(p => (p.Name, p.WorldId))];
+    }
+
+    public List<string> PeersNotReadyToQueue()
+        => [.. GetPeers().Where(p => p.Cid != 0 && !p.CanQueue).Select(p => p.DisplayName)];
+
     private bool HasPeers() {
         lock (_lock)
             return Config.ActAsHub ? _clients.Any(c => c.SessionId != 0) : _clientPeers.Count > 0;

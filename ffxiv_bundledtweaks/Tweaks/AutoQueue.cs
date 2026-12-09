@@ -17,10 +17,14 @@ internal class AutoQueue : Tweak {
         Automation.Start(AutoTask.From(async t => {
             await t.WaitUntil(() => !IObjectTable.Get().LocalPlayer.IsBusy, "NotBusy");
             await t.WaitUntil(() => IPartyList.Get().All(p => !p.Territory.Value.IsDuty), "WaitForPartyNotInDuty");
+            await t.WaitUntil(() => PeersNotReady() is [], "WaitForPeersReady");
             await t.WaitUntil(ICondition.Get().CanQueue, "WaitForQueueCondition", timeout: TimeSpan.FromSeconds(30));
             QueueSelectedDuty();
         }, name: "AutoQueue"));
     }
+
+    private static List<string> PeersNotReady()
+        => TweakService.Get().Tweaks.OfType<MultiboxTools>().FirstOrDefault() is { Status: TweakStatus.Enabled } mbt ? mbt.PeersNotReadyToQueue() : [];
 
     private static unsafe void QueueSelectedDuty() {
         var content = AgentContentsFinder.Instance()->SelectedContent;

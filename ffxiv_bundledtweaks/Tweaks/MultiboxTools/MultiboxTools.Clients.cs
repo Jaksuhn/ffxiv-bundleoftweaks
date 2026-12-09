@@ -217,6 +217,7 @@ public partial class MultiboxTools {
             TerritoryId = IClientState.Get().TerritoryType,
             InCombat = ICondition.Get()[ConditionFlag.InCombat],
             Loot = ReadLootMode(),
+            CanQueue = IPlayerState.Get() is { IsLoaded: true, IsInDuty: false } && ICondition.Get().CanQueue(),
         };
 
         if (IPlayerState.Get() is { IsLoaded: true, ContentId: var cid, CharacterName: { IsEmpty: false } name, HomeWorld: { IsValid: true, RowId: var worldId, Value.Name: var world }, CurrentWorld.RowId: var currentWorldId })

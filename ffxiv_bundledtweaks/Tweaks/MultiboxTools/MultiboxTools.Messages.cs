@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace ComplexTweaks.Tweaks;
 
 public partial class MultiboxTools {
-    private const int MBTVersion = 4;
+    private const int MBTVersion = 5;
 
     private enum RemoteAction {
         Leave,
@@ -58,8 +58,8 @@ public partial class MultiboxTools {
         public static DutyWire From(DutyCommands config) => new(config.StartCommand, config.EndCommand, config.AutoLeaveOnEnd, config.TimeToWait);
     }
 
-    private sealed record ClientSnapshot(int SessionId, int Version, ulong Cid, string Name, ushort WorldId, string World, byte JobId, bool Dead, bool RezReady, bool VbmDefault, bool VbmAi, bool Duty, ushort CurrentWorldId, uint TerritoryId, bool InCombat, LootMode Loot) {
-        public static readonly ClientSnapshot Empty = new(0, MBTVersion, 0, "Not Logged In", 0, string.Empty, 0, false, false, false, false, false, 0, 0, false, LootMode.Unknown);
+    private sealed record ClientSnapshot(int SessionId, int Version, ulong Cid, string Name, ushort WorldId, string World, byte JobId, bool Dead, bool RezReady, bool VbmDefault, bool VbmAi, bool Duty, ushort CurrentWorldId, uint TerritoryId, bool InCombat, LootMode Loot, bool CanQueue) {
+        public static readonly ClientSnapshot Empty = new(0, MBTVersion, 0, "Not Logged In", 0, string.Empty, 0, false, false, false, false, false, 0, 0, false, LootMode.Unknown, false);
 
         [JsonIgnore]
         public string DisplayName => World.IsEmpty ? Name : $"{Name}@{World}";

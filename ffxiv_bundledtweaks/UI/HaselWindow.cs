@@ -24,13 +24,14 @@ public partial class HaselWindow : Window {
     private const uint SidebarWidth = 250;
 
     private string _selectedTweak = string.Empty;
+    private Tweak? _selected;
+    private Tweak[] _sidebar = [];
+    private int _sidebarVersion = -1;
     private string? _splashText = null;
-
-    private Tweak? SelectedTweak => TweakService.Get().Tweaks.FirstOrDefault(t => t.ConfigKey == _selectedTweak);
+    private bool _onSplash;
 
     public override void OnClose() {
-        _splashText = null;
-        AsciiSplash.Reset();
+        _onSplash = false;
         ConfigService.Get().Save();
     }
 
@@ -42,6 +43,13 @@ public partial class HaselWindow : Window {
     }
 
     private void DrawSidebar() {
+        var service = TweakService.Get();
+        if (_sidebarVersion != service.Version) {
+            _sidebarVersion = service.Version;
+            _sidebar = [.. service.Tweaks.Where(t => !t.Disabled).OrderBy(t => t.Name)];
+            _selected = _sidebar.FirstOrDefault(t => t.ConfigKey == _selectedTweak); // packs reloading swap the instances
+        }
+
         var scale = ImGuiHelpers.GlobalScale;
         using var child = ImRaii.Child("##Sidebar", new Vector2(SidebarWidth * scale, -1), true);
         if (!child.Success)
@@ -54,57 +62,67 @@ public partial class HaselWindow : Window {
         ImGui.TableSetupColumn("Checkbox", ImGuiTableColumnFlags.WidthFixed);
         ImGui.TableSetupColumn("Tweak Name", ImGuiTableColumnFlags.WidthStretch);
 
-        foreach (var tweak in TweakService.Get().Tweaks.Where(t => !t.Disabled).OrderBy(t => t.Name)) {
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
+        var clipper = ImGui.ImGuiListClipper();
+        clipper.Begin(_sidebar.Length);
+        while (clipper.Step())
+            for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+                DrawSidebarRow(_sidebar[i]);
+        clipper.End();
+        clipper.Destroy();
+    }
 
-            var enabled = tweak.Status == TweakStatus.Enabled;
-            var fixY = false;
+    private void DrawSidebarRow(Tweak tweak) {
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
 
-            if (tweak.Status.IsTerminal()) {
-                var startPos = ImGui.GetCursorPos();
-                var drawList = ImGui.GetWindowDrawList();
-                var pos = ImGui.GetWindowPos() + startPos - new Vector2(0, ImGui.GetScrollY());
-                var frameHeight = ImGui.GetFrameHeight();
+        var enabled = tweak.Status == TweakStatus.Enabled;
+        var fixY = false;
 
-                var size = new Vector2(frameHeight);
-                ImGui.SetCursorPos(startPos);
-                ImGui.Dummy(size);
+        if (tweak.Status.IsTerminal()) {
+            var startPos = ImGui.GetCursorPos();
+            var drawList = ImGui.GetWindowDrawList();
+            var pos = ImGui.GetWindowPos() + startPos - new Vector2(0, ImGui.GetScrollY());
+            var frameHeight = ImGui.GetFrameHeight();
 
-                if (ImGui.IsItemHovered()) {
-                    using var tooltip = ImRaii.Tooltip();
-                    ImGui.TextColored((uint)tweak.Status.GetColor(), tweak.Status.GetName());
-                }
+            var size = new Vector2(frameHeight);
+            ImGui.SetCursorPos(startPos);
+            ImGui.Dummy(size);
 
-                drawList.AddRectFilled(pos, pos + size, ImGui.GetColorU32(ImGuiCol.FrameBg), 3f, ImDrawFlags.RoundCornersAll);
-
-                var pad = frameHeight / 4f;
-                pos += new Vector2(pad);
-                size -= new Vector2(pad) * 2;
-
-                drawList.PathLineTo(pos);
-                drawList.PathLineTo(pos + size);
-                drawList.PathStroke(Color.Red, ImDrawFlags.None, frameHeight / 5f * 0.5f);
-
-                drawList.PathLineTo(pos + new Vector2(0, size.Y));
-                drawList.PathLineTo(pos + new Vector2(size.X, 0));
-                drawList.PathStroke(Color.Red, ImDrawFlags.None, frameHeight / 5f * 0.5f);
-
-                fixY = true;
-            }
-            else {
-                ImGui.CollectionCheckbox($"##Enabled_{tweak.ConfigKey}", tweak.ConfigKey, ConfigService.Get().Config.EnabledTweaks);
+            if (ImGui.IsItemHovered()) {
+                using var tooltip = ImRaii.Tooltip();
+                ImGui.TextColored((uint)tweak.Status.GetColor(), tweak.Status.GetName());
             }
 
-            ImGui.TableNextColumn();
+            drawList.AddRectFilled(pos, pos + size, ImGui.GetColorU32(ImGuiCol.FrameBg), 3f, ImDrawFlags.RoundCornersAll);
 
-            if (fixY)
-                ImGui.PushCursorY(3); // if i only knew why this happens
+            var pad = frameHeight / 4f;
+            pos += new Vector2(pad);
+            size -= new Vector2(pad) * 2;
 
-            using var colour = ImRaii.PushColor(ImGuiCol.Text, tweak.Status.IsTerminal() ? Color.Red : !enabled ? (uint)Colors.Grey : ImGui.GetColorU32(ImGuiCol.Text), tweak.Status.IsTerminal() || !enabled);
+            drawList.PathLineTo(pos);
+            drawList.PathLineTo(pos + size);
+            drawList.PathStroke(Color.Red, ImDrawFlags.None, frameHeight / 5f * 0.5f);
 
-            if (ImGui.Selectable($"{tweak.Name}##Selectable_{tweak.ConfigKey}", _selectedTweak == tweak.ConfigKey))
-                _selectedTweak = _selectedTweak != tweak.ConfigKey ? tweak.ConfigKey : string.Empty;
+            drawList.PathLineTo(pos + new Vector2(0, size.Y));
+            drawList.PathLineTo(pos + new Vector2(size.X, 0));
+            drawList.PathStroke(Color.Red, ImDrawFlags.None, frameHeight / 5f * 0.5f);
+
+            fixY = true;
+        }
+        else {
+            ImGui.CollectionCheckbox($"##Enabled_{tweak.ConfigKey}", tweak.ConfigKey, ConfigService.Get().Config.EnabledTweaks);
+        }
+
+        ImGui.TableNextColumn();
+
+        if (fixY)
+            ImGui.PushCursorY(3); // if i only knew why this happens
+
+        using var colour = ImRaii.PushColor(ImGuiCol.Text, tweak.Status.IsTerminal() ? Color.Red : !enabled ? (uint)Colors.Grey : ImGui.GetColorU32(ImGuiCol.Text), tweak.Status.IsTerminal() || !enabled);
+
+        if (ImGui.Selectable($"{tweak.Name}##Selectable_{tweak.ConfigKey}", _selected == tweak)) {
+            _selected = _selected != tweak ? tweak : null;
+            _selectedTweak = _selected?.ConfigKey ?? string.Empty;
         }
     }
 
@@ -115,13 +133,19 @@ public partial class HaselWindow : Window {
 
         ImGui.SetWindowFontScale(1f);
 
-        var tweak = SelectedTweak;
+        var tweak = _selected;
         if (tweak == null) {
+            if (!_onSplash) {
+                _splashText = null;
+                AsciiSplash.Reset();
+            }
+            _onSplash = true;
             DrawSplash();
             DrawBottomBar();
             return;
         }
 
+        _onSplash = false;
         using var id = ImRaii.PushId(tweak.ConfigKey);
 
         ImGui.TextColored((uint)Color.Gold, tweak.Name);

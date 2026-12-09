@@ -267,10 +267,11 @@ public abstract partial class Tweak : ITweak {
 
 public abstract partial class Tweak // Config / Commands
 {
-    protected IEnumerable<MethodInfo> CommandHandlers
-        => CachedType
+    protected (MethodInfo Method, CommandHandlerAttribute Attr)[] CommandHandlers
+        => field ??= [.. CachedType
             .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-            .Where(mi => mi.GetCustomAttribute<CommandHandlerAttribute>() != null);
+            .Select(mi => (mi, mi.GetCustomAttribute<CommandHandlerAttribute>()!))
+            .Where(x => x.Item2 != null)];
 
     public virtual void DrawConfig() {
         DrawGeneratedConfig();
@@ -289,19 +290,15 @@ public abstract partial class Tweak // Config / Commands
         if (CachedConfigType is null || config is null)
             return;
 
-        var configFields = CachedConfigType.GetFields()
-            .Select(fieldInfo => (FieldInfo: fieldInfo, Attribute: fieldInfo.GetCustomAttribute<BaseConfigAttribute>()))
-            .Where(tuple => tuple.Attribute != null)
-            .Cast<(FieldInfo, BaseConfigAttribute)>();
-
-        if (!configFields.Any())
+        var configFields = BaseConfigAttribute.Fields(CachedConfigType);
+        if (configFields.Length == 0)
             return;
 
         ImGui.DrawSection("Configuration");
 
-        foreach (var (field, attr) in configFields) {
+        foreach (var (field, attr, dependsOn) in configFields) {
             var hasDependency = !string.IsNullOrEmpty(attr.DependsOn);
-            var isDisabled = hasDependency && (bool?)CachedConfigType.GetField(attr.DependsOn)?.GetValue(config) == false;
+            var isDisabled = hasDependency && (bool?)dependsOn?.GetValue(config) == false;
 
             using var id = ImRaii.PushId(field.Name);
             using var indent = ImGui.ConfigIndent(hasDependency);
@@ -314,8 +311,7 @@ public abstract partial class Tweak // Config / Commands
     public virtual void OnConfigChange(string fieldName) { }
 
     internal void OnConfigChangeInternal(string fieldName) {
-        foreach (var methodInfo in CommandHandlers) {
-            var attr = methodInfo.GetCustomAttribute<CommandHandlerAttribute>()!;
+        foreach (var (methodInfo, attr) in CommandHandlers) {
             if (attr.ConfigFieldName != fieldName)
                 continue;
 
@@ -339,8 +335,7 @@ public abstract partial class Tweak // Config / Commands
     }
 
     protected virtual void EnableCommands(bool onlyAbsent = false) {
-        foreach (var methodInfo in CommandHandlers) {
-            var attr = methodInfo.GetCustomAttribute<CommandHandlerAttribute>()!;
+        foreach (var (methodInfo, attr) in CommandHandlers) {
             if (!IsCommandEnabled(methodInfo, attr, warnIfMissingReqs: !onlyAbsent))
                 continue;
 
@@ -364,8 +359,7 @@ public abstract partial class Tweak // Config / Commands
     }
 
     protected virtual void DisableCommands() {
-        foreach (var methodInfo in CommandHandlers) {
-            var attr = methodInfo.GetCustomAttribute<CommandHandlerAttribute>()!;
+        foreach (var (_, attr) in CommandHandlers) {
             if (!IsCommandConfigEnabled(attr))
                 continue;
 
@@ -403,20 +397,24 @@ public abstract partial class Tweak // Config / Commands
             ?? throw new InvalidOperationException($"Configuration field {attr.ConfigFieldName} in {CachedConfigType.Name} not found.");
     }
 
-
     protected void DrawCommands() {
-        var commandHandlers = CommandHandlers
-            .Select(m => m.GetCustomAttribute<CommandHandlerAttribute>()!)
-            .Where(IsCommandConfigEnabled)
-            .Where(attr => attr.Commands.Any(cmd => ICommandManager.Get().Commands.ContainsKey(cmd)));
-
-        if (!commandHandlers.Any())
+        if (CommandHandlers.Length == 0)
             return;
 
-        ImGui.DrawSection("Available Commands");
-        foreach (var attr in commandHandlers) {
-            foreach (var cmd in attr.Commands.Where(ICommandManager.Get().Commands.ContainsKey)) {
-                var commandInfo = ICommandManager.Get().Commands[cmd];
+        var commands = ICommandManager.Get().Commands;
+        var header = false;
+        foreach (var (_, attr) in CommandHandlers) {
+            if (!IsCommandConfigEnabled(attr))
+                continue;
+
+            foreach (var cmd in attr.Commands) {
+                if (!commands.TryGetValue(cmd, out var commandInfo))
+                    continue;
+                if (!header) {
+                    ImGui.DrawSection("Available Commands");
+                    header = true;
+                }
+
                 ImGui.Text($"{cmd}");
                 if (!string.IsNullOrEmpty(commandInfo.HelpMessage)) {
                     ImGui.SameLine();

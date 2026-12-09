@@ -13,28 +13,28 @@ using System.Threading.Tasks;
 namespace ComplexTweaks.UI;
 
 public static class AsciiSplash {
+    private sealed record Splash(int Cols, int Rows, char[] Chars, uint[] Colours, char[] Distinct, int[] Counts);
+    private struct Quad { public int Tex; public float X0, Y0, X1, Y1, U0, V0, U1, V1; } // glyph scaled to the splash font size
+
+    private static readonly Lock _lock = new();
+    private static int _generation; // bumped on reset so stale builds get dropped
+    private static Task? _buildTask;
+    private static volatile Splash? _art;
+    private static volatile bool _failed;
+    private static int _cols; // 0 = not measured yet
+    private static float _cell;
+    private const float FontScale = 0.5f;
+
     public static void Reset() {
         lock (_lock) {
-            _cachedColored = null;
-            _cachedLines = null;
+            _generation++;
             _buildTask = null;
-            _iconId = 0;
-            _sizedOnce = false;
+            _art = null;
+            _failed = false;
+            _cols = 0;
         }
     }
-    private static readonly Lock _lock = new();
-    private static Task<string[]?>? _buildTask;
-    private static volatile string[]? _cachedLines; // legacy fallback
-    private static volatile (char[] chars, byte[] rgb)[]? _cachedColored; // per line
-    private static volatile int _cachedWidth = 80;
-    private static volatile uint _iconId;
-    private static volatile bool _sizedOnce;
-    private static volatile float _cellW;
-    private static volatile float _cellH;
-    private static volatile int _maxRows;
-    private static volatile int _cols;
-    private static volatile int _rows;
-    private static readonly float _fontScale = 0.5f;
+
     private static ref readonly Guid GUID_ContainerFormatPng // straight from terrafx
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -57,122 +57,136 @@ public static class AsciiSplash {
         }
     }
 
-    public static void Draw(int maxWidthChars = 80) {
-        if (!_sizedOnce) {
-            ImGui.SetWindowFontScale(_fontScale);
-
-            var cellW = ImGui.CalcTextSize("M").X; // measure after scale
-            var cellH = ImGui.GetTextLineHeight();
-            var cellSize = Math.Max(cellW, cellH);
-            _cellW = cellSize;
-            _cellH = cellSize;
-
-            var availY = Math.Max(0f, ImGui.GetContentRegionAvail().Y - _cellH * 2);
-            var availX = ImGui.GetContentRegionAvail().X;
-            _maxRows = Math.Max(1, (int)Math.Floor(availY / _cellH));
-            var maxColsByWidth = Math.Max(1, (int)Math.Floor(availX / _cellW));
-            var side = Math.Min(maxColsByWidth, _maxRows);
-            var cap = Math.Clamp(maxWidthChars, 32, 400); // higher cap for smaller font
-            _cols = Math.Min(side, cap);
-            _rows = _cols; // ensure square since all in game icons are squares
-            _cachedWidth = _cols;
-
+    public static unsafe void Draw(int maxWidthChars = 80) {
+        if (_cols == 0) {
+            ImGui.SetWindowFontScale(FontScale);
+            _cell = Math.Max(ImGui.CalcTextSize("M").X, ImGui.GetTextLineHeight());
+            var avail = ImGui.GetContentRegionAvail();
+            var maxRows = Math.Max(1, (int)((avail.Y - _cell * 2) / _cell));
+            var maxCols = Math.Max(1, (int)(avail.X / _cell));
+            _cols = Math.Min(Math.Min(maxCols, maxRows), Math.Clamp(maxWidthChars, 32, 400)); // square since icons are square
             ImGui.SetWindowFontScale(1f);
-            _sizedOnce = true;
         }
 
-        var colored = _cachedColored;
-        if (colored is null) {
+        var art = _art;
+        if (art is null) {
             EnsureStarted();
             ImGui.PushCursorY(10);
-            if (_buildTask is { IsCompleted: true } && _cachedLines is { Length: > 0 })
-                foreach (var line in _cachedLines)
-                    ImGui.Text(line);
-            else
-                ImGui.Text("Loading icon…");
+            ImGui.Text(_failed ? "Failed to build ASCII splash." : "Loading icon…");
             return;
         }
 
-        ImGui.SetWindowFontScale(_fontScale);
-        var drawCellSize = _cellW > 0 && _cellH > 0 ? Math.Max(_cellW, _cellH) : ImGui.CalcTextSize("M").X;
-        var cellWidth = drawCellSize;
-        var lineHeight = drawCellSize;
-        var dl = ImGui.GetWindowDrawList();
+        ImGui.SetWindowFontScale(FontScale);
         var font = ImGui.GetFont();
+        var scale = ImGui.GetFontSize() / font.FontSize;
+        ImGui.SetWindowFontScale(1f);
 
-        var baseCursorPos = ImGui.GetCursorPos();
-        var baseScreenPos = ImGui.GetCursorScreenPos();
-        var regionWidth = ImGui.GetContentRegionAvail().X;
-
-        var maxRowsToDraw = Math.Min(colored.Length, _rows > 0 ? _rows : colored.Length);
-
-        for (var rowIndex = 0; rowIndex < maxRowsToDraw; rowIndex++) {
-            var (chars, rgb) = colored[rowIndex];
-
-            // fixed-width cells to avoid variable char widths
-            var totalWidth = (_cols > 0 ? _cols : chars.Length) * cellWidth;
-            var x = baseScreenPos.X + Math.Max(0, (regionWidth - totalWidth) * 0.5f);
-            var y = baseScreenPos.Y + rowIndex * lineHeight;
-
-            var limit = _cols > 0 ? Math.Min(_cols, chars.Length) : chars.Length;
-            for (var i = 0; i < limit; i++) {
-                var r = rgb[i * 3 + 0] / 255f;
-                var g = rgb[i * 3 + 1] / 255f;
-                var b = rgb[i * 3 + 2] / 255f;
-                var col = ImGui.ColorConvertFloat4ToU32(new Vector4(r, g, b, 1f));
-                var ch = chars[i].ToString();
-                dl.AddText(font, ImGui.GetFontSize(), new Vector2(x, y), col, ch);
-                x += cellWidth;
+        // one FindGlyph per distinct char rather than one AddText per cell
+        var quads = stackalloc Quad[128];
+        var counts = stackalloc int[64]; // quads per atlas texture
+        for (var k = 0; k < art.Distinct.Length; k++) {
+            var c = art.Distinct[k];
+            var g = font.FindGlyph(c);
+            if (g == null || g->Visible == 0) {
+                quads[c].Tex = -1;
+                continue;
             }
+            var tex = (int)Math.Min(g->TextureIndex, 63);
+            quads[c] = new() { Tex = tex, X0 = g->X0 * scale, Y0 = g->Y0 * scale, X1 = g->X1 * scale, Y1 = g->Y1 * scale, U0 = g->U0, V0 = g->V0, U1 = g->U1, V1 = g->V1 };
+            counts[tex] += art.Counts[k];
         }
 
-        ImGui.SetWindowFontScale(1f);
-        ImGui.SetCursorPos(new Vector2(baseCursorPos.X, baseCursorPos.Y + maxRowsToDraw * lineHeight));
+        var dl = ImGui.GetWindowDrawList();
+        var origin = ImGui.GetCursorScreenPos();
+        origin.X += Math.Max(0, (ImGui.GetContentRegionAvail().X - art.Cols * _cell) * 0.5f);
+
+        for (var tex = 0; tex < 64; tex++) {
+            if (counts[tex] == 0)
+                continue;
+
+            dl.PushTextureID(font.ContainerAtlas.Textures[tex].TexID);
+            dl.PrimReserve(counts[tex] * 6, counts[tex] * 4);
+            var d = dl.Handle;
+            var vtx = d->VtxWritePtr;
+            var idx = d->IdxWritePtr;
+            var baseIdx = d->VtxCurrentIdx;
+
+            var i = 0;
+            var y = origin.Y;
+            for (var row = 0; row < art.Rows; row++, y += _cell) {
+                var x = origin.X;
+                for (var col = 0; col < art.Cols; col++, i++, x += _cell) {
+                    ref var q = ref quads[art.Chars[i]];
+                    if (q.Tex != tex)
+                        continue;
+
+                    // same maths as ImFont::RenderText, which floors the pen position
+                    var (px, py) = (MathF.Floor(x), MathF.Floor(y));
+                    var colour = art.Colours[i];
+                    vtx[0].Pos = new(px + q.X0, py + q.Y0); vtx[0].Uv = new(q.U0, q.V0); vtx[0].Col = colour;
+                    vtx[1].Pos = new(px + q.X1, py + q.Y0); vtx[1].Uv = new(q.U1, q.V0); vtx[1].Col = colour;
+                    vtx[2].Pos = new(px + q.X1, py + q.Y1); vtx[2].Uv = new(q.U1, q.V1); vtx[2].Col = colour;
+                    vtx[3].Pos = new(px + q.X0, py + q.Y1); vtx[3].Uv = new(q.U0, q.V1); vtx[3].Col = colour;
+                    var b = (ushort)baseIdx;
+                    idx[0] = b; idx[1] = (ushort)(b + 1); idx[2] = (ushort)(b + 2);
+                    idx[3] = b; idx[4] = (ushort)(b + 2); idx[5] = (ushort)(b + 3);
+                    vtx += 4;
+                    idx += 6;
+                    baseIdx += 4;
+                }
+            }
+
+            d->VtxWritePtr = vtx;
+            d->IdxWritePtr = idx;
+            d->VtxCurrentIdx = baseIdx;
+            dl.PopTextureID();
+        }
+
+        ImGui.Dummy(new Vector2(ImGui.GetContentRegionAvail().X, art.Rows * _cell));
     }
 
     private static void EnsureStarted() {
         lock (_lock) {
-            if (_buildTask is { IsCompleted: false })
+            if (_buildTask != null)
                 return;
-
-            _buildTask = Task.Run(BuildAsync);
+            var (generation, cols) = (_generation, _cols);
+            _buildTask = Task.Run(() => BuildAsync(generation, cols));
         }
     }
 
-    private static async Task<string[]?> BuildAsync() {
+    private static async Task BuildAsync(int generation, int cols) {
+        Splash? art = null;
         try {
-            var rnd = Random.Shared;
-            for (var attempt = 0; attempt < 30; attempt++) {
-                if (_iconId == 0) {
-                    var candidate = rnd.Next(0, 100_000); // everything above 100k is way too complex
-                    if (!ITextureProvider.Get().TryGetIconPath(new GameIconLookup((uint)candidate), out _))
+            uint iconId = 0;
+            for (var attempt = 0; attempt < 30 && art is null; attempt++) {
+                if (iconId == 0) {
+                    var candidate = (uint)Random.Shared.Next(0, 100_000); // everything above 100k is way too complex
+                    if (!ITextureProvider.Get().TryGetIconPath(new GameIconLookup(candidate), out _))
                         continue;
-                    _iconId = (uint)candidate;
+                    iconId = candidate;
                 }
 
-                var shared = ITextureProvider.Get().GetFromGameIcon(new GameIconLookup(_iconId));
-
                 try {
-                    using var rented = await shared.RentAsync().ConfigureAwait(false);
+                    using var rented = await ITextureProvider.Get().GetFromGameIcon(new GameIconLookup(iconId)).RentAsync().ConfigureAwait(false);
                     using var image = await WrapToImageAsync(rented).ConfigureAwait(false);
-                    BuildColoredAscii(image, Math.Clamp(_cachedWidth, 32, 200), out var colored, out var lines);
-                    _cachedColored = colored;
-                    _cachedLines = lines; // fallback plain
-                    IPluginLog.Get().Debug($"[{nameof(AsciiSplash)}] Chosen icon: #{_iconId}");
-                    return lines;
+                    art = BuildSplash(image, cols);
+                    IPluginLog.Get().Debug($"[{nameof(AsciiSplash)}] Chosen icon: #{iconId}");
                 }
                 catch {
                     // every few attempts, pick a new candidate
                     if (attempt % 5 == 4)
-                        _iconId = 0;
+                        iconId = 0;
                 }
             }
         }
         catch { }
 
-        _cachedLines = ["Failed to build ASCII splash."];
-        _cachedColored = null;
-        return _cachedLines;
+        lock (_lock) {
+            if (generation != _generation)
+                return;
+            _art = art;
+            _failed = art is null;
+        }
     }
 
     private static async Task<Image<Rgba32>> WrapToImageAsync(IDalamudTextureWrap wrap) {
@@ -217,43 +231,30 @@ public static class AsciiSplash {
         return image;
     }
 
-    private static void BuildColoredAscii(Image<Rgba32> image, int maxWidth, out (char[] chars, byte[] rgb)[] colored, out string[] plain) {
-        var cols = _cols > 0 ? _cols : Math.Max(1, maxWidth);
-        var rows = _rows > 0 ? _rows : cols;
-
+    private static Splash BuildSplash(Image<Rgba32> image, int cols) {
         using var resized = image.Clone(ctx => ctx.Resize(new ResizeOptions {
-            Size = new Size(cols, rows),
+            Size = new Size(cols, cols),
             Mode = ResizeMode.Stretch,
             Sampler = KnownResamplers.NearestNeighbor
         }));
 
-        var lines = new List<string>(rows);
-        var outColored = new List<(char[] chars, byte[] rgb)>(rows);
-
+        var chars = new char[cols * cols];
+        var colours = new uint[cols * cols];
         resized.ProcessPixelRows(accessor => {
             for (var y = 0; y < accessor.Height; y++) {
                 var row = accessor.GetRowSpan(y);
-                var widthCount = _cols > 0 ? _cols : row.Length;
-                var lineChars = new char[widthCount];
-                var colors = new byte[widthCount * 3];
-                for (var x = 0; x < widthCount; x++) {
+                for (var x = 0; x < cols; x++) {
                     var p = row[x];
-                    var r = p.R; var g = p.G; var b = p.B;
-                    var brightness = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
-                    var gamma = Math.Pow(brightness, 0.5);
-                    var ch = Img2Ascii.MapBrightnessToAscii(gamma, detailed: true);
-                    lineChars[x] = ch;
-                    const float brightnessBoost = 1.4f;
-                    colors[x * 3 + 0] = (byte)Math.Min(255, (int)(r * brightnessBoost));
-                    colors[x * 3 + 1] = (byte)Math.Min(255, (int)(g * brightnessBoost));
-                    colors[x * 3 + 2] = (byte)Math.Min(255, (int)(b * brightnessBoost));
+                    var brightness = (0.299 * p.R + 0.587 * p.G + 0.114 * p.B) / 255.0;
+                    var ch = Img2Ascii.MapBrightnessToAscii(Math.Pow(brightness, 0.5), detailed: true);
+                    chars[y * cols + x] = ch < 128 ? ch : ' '; // glyph table in Draw is ascii only
+                    static uint Boost(byte c) => (uint)Math.Min(255, (int)(c * 1.4f));
+                    colours[y * cols + x] = 0xFF000000 | Boost(p.B) << 16 | Boost(p.G) << 8 | Boost(p.R); // ImGui packs ABGR
                 }
-                outColored.Add((lineChars, colors));
-                lines.Add(new string(lineChars));
             }
         });
 
-        colored = [.. outColored];
-        plain = [.. lines];
+        var groups = chars.GroupBy(c => c).ToArray();
+        return new(cols, cols, chars, colours, [.. groups.Select(g => g.Key)], [.. groups.Select(g => g.Count())]);
     }
 }

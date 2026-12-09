@@ -9,6 +9,8 @@ public sealed class TweakService : IPluginService, IAsyncDisposable {
     private readonly Lock _sync = new();
     private readonly HashSet<Tweak> _tweaks = [];
 
+    public int Version { get; private set; } // iterate on change to _tweaks so it can be cached. should do something better tbh
+
     public IReadOnlyList<Tweak> Tweaks {
         get {
             lock (_sync)
@@ -42,12 +44,14 @@ public sealed class TweakService : IPluginService, IAsyncDisposable {
 
     public void Add(Tweak tweak) {
         lock (_sync)
-            _tweaks.Add(tweak);
+            if (_tweaks.Add(tweak))
+                Version++;
     }
 
     public void Remove(Tweak tweak) {
         lock (_sync)
-            _tweaks.Remove(tweak);
+            if (_tweaks.Remove(tweak))
+                Version++;
     }
 
     public Tweak? Find(string key) {

@@ -206,6 +206,12 @@ public class HuntRelayHelper : Tweak<HuntRelayHelperConfiguration> {
                 // ignoring instance matching cause that won't ever be right for no instance s ranks and trains
                 if (_huntAlertsRelays.FirstOrDefault(r => r.World.RowId == world?.RowId && r.RelayType == relayType) is RelayPayload relay) {
                     Log($"HuntAlerts relay detected: {relay}");
+
+                    if (relay.MapLink.XCoord == 0 && relay.MapLink.YCoord == 0) {
+                        Log($"HuntAlerts relay has no coordinates, skipping");
+                        return;
+                    }
+
                     mlp = relay.MapLink;
                     message.Message = new SeString().Append(message.Message.Payloads).Append([RelayLinkPayload, new IconPayload(BitmapFontIcon.NotoriousMonster), relay.ToRawPayload(), RawPayload.LinkTerminator]);
                     _huntAlertsRelays.Remove(relay);

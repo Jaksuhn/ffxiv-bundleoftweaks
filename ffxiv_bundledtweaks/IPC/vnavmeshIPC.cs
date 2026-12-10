@@ -1,9 +1,14 @@
+using System.Threading.Tasks;
+
 namespace ComplexTweaks.IPC;
 
 public sealed partial class NavmeshIPC() : BaseIPC("vnavmesh", Veyn), IPluginService {
     [Ipc("Nav.*")] public partial bool IsReady { get; }
     [Ipc("Nav.*", Fallback = -1f)] public partial float BuildProgress { get; }
 
+    [Ipc("Nav.*")] public partial Task<List<Vector3>>? Pathfind(Vector3 from, Vector3 to, bool fly);
+
+    [Ipc("Path.*")] public partial void MoveTo(List<Vector3> waypoints, bool fly);
     [Ipc("Path.*")] public partial void Stop();
     [Ipc("Path.*")] public partial bool IsRunning();
 

@@ -218,7 +218,7 @@ public unsafe class ForceDalamudTheme : Tweak<ForceDalamudThemeConfiguration> {
     }
 
     // only pushes made outside any window (e.g. a Window.PreDraw theme scope) - between windows ImGui's current window is the implicit fallback
-    private bool BlockSpacing => _blocking && Config.BlockSpacing && ImGuiP.GetCurrentWindow().IsFallbackWindow;
+    private bool BlockSpacing => _blocking && Config.BlockSpacing && ImGuiP.GetCurrentWindowRead().IsFallbackWindow;
 
     private void PushVarVec2(ImGuiStyleVar idx, Vector2 val) {
         if (BlockSpacing) {

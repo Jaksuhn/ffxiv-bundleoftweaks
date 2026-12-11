@@ -15,7 +15,7 @@ public class MultiboxToolsConfig {
 
 public partial class MultiboxTools : Tweak<MultiboxToolsConfig> {
     public override string Name => "Multibox Tools";
-    public override string Description => $"Connect to other local {Svc.Interface.Manifest.Name} instances and manage them.";
+    public override string Description => "Connect to other local CBT instances and manage them.";
 
     private readonly int _sessionId = Random.Shared.Next(1, int.MaxValue);
     private readonly Lock _lock = new();

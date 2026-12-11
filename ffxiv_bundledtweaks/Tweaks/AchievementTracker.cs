@@ -14,7 +14,7 @@ public class AchievementTrackerConfiguration {
 
 public unsafe partial class AchievementTracker : Tweak<AchievementTrackerConfiguration, AchievementTrackerWindow> {
     public override string Name => "Achievement Tracker";
-    public override string Description => $"Adds an achievement tracker";
+    public override string Description => "Adds an achievement tracker";
 
     public class Achv {
         public uint ID;

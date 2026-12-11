@@ -11,7 +11,7 @@ public sealed class SonarKiller : KillFlag {
     private readonly int maxLevel;
 
     public SonarKiller(string args) : base("") {
-        if (!SonarReader.IsLoaded)
+        if (!SonarIPC.Get().IsLoaded)
             throw new InvalidOperationException("Sonar is not loaded.");
         maxLevel = int.TryParse(args.Trim(), out var lvl) ? lvl : int.MaxValue;
     }
@@ -29,7 +29,7 @@ public sealed class SonarKiller : KillFlag {
                 SetFlag(hunt);
                 if (!await MoveToFlagAndKill()) {
                     Log($"{hunt.Name} not found at flag, removing from Sonar");
-                    SonarReader.Remove(hunt.Key);
+                    SonarIPC.Get().Remove(hunt.Key);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException) {
@@ -39,17 +39,17 @@ public sealed class SonarKiller : KillFlag {
         Log($"No more hunts. Attempted {attempted.Count}.");
     }
 
-    private SonarReader.HuntEntry? NextHunt(HashSet<string> attempted) {
+    private SonarIPC.HuntEntry? NextHunt(HashSet<string> attempted) {
         var world = IPlayerState.Get().CurrentWorld.RowId;
         var dataCenter = IPlayerState.Get().CurrentWorld.Value.DataCenter.RowId;
         var territory = IClientState.Get().TerritoryType;
-        return SonarReader.GetHunts("A")
+        return SonarIPC.Get().GetHunts("A")
             .Where(h => h.Alive && h.Level <= maxLevel && !attempted.Contains(h.Key))
             .Where(h => World.GetRow(h.WorldId).DataCenter.RowId == dataCenter)
             .OrderBy(h => h.WorldId != world)
             .ThenBy(h => !(h.WorldId == world && h.TerritoryId == territory))
             .ThenByDescending(h => h.LastSeen)
-            .Cast<SonarReader.HuntEntry?>()
+            .Cast<SonarIPC.HuntEntry?>()
             .FirstOrDefault();
     }
 
@@ -65,6 +65,6 @@ public sealed class SonarKiller : KillFlag {
         await WaitUntil(() => IPlayerState.Get().CurrentWorld.RowId == worldId && IObjectTable.Get().LocalPlayer.Interactable, "WaitForWorldTravel", timeout: TimeSpan.FromMinutes(5));
     }
 
-    private static unsafe void SetFlag(SonarReader.HuntEntry hunt)
+    private static unsafe void SetFlag(SonarIPC.HuntEntry hunt)
         => AgentMap.Instance()->SetFlagMapMarker(hunt.TerritoryId, TerritoryType.GetRow(hunt.TerritoryId).Map.RowId, hunt.Position);
 }

@@ -67,33 +67,16 @@ public class HuntRelayHelper : Tweak<HuntRelayHelperConfiguration> {
     private RelayPayload? LastRelay;
     private readonly List<RelayPayload> _huntAlertsRelays = [];
 
-    public record struct HuntAlertMessage(
-        string Message,
-        string HuntType,
-        string HuntKind,
-        uint HuntWorldId,
-        uint CurrentWorldId,
-        uint CurrentWorldRegionGroupId,
-        uint HuntWorldRegionGroupId,
-        DateTimeOffset PostedTime,
-        long PostedEpoch,
-        uint StartingAetheryteId,
-        uint StartingTerritoryTypeId,
-        int Instance,
-        Vector2? MapLocationCoords,
-        uint? CreatureNameId
-    );
-
     public override void OnEnable() {
         IChatGui.Get().ChatMessage += OnChatMessage;
         RelayLinkPayload = IChatGui.Get().AddChatLinkHandler((uint)LinkHandlerId.RelayLinkPayload, HandleRelayLink);
-        Svc.Interface.GetIpcSubscriber<HuntAlertMessage, object>("HuntAlerts.OnHuntAlertMessageReceived").Subscribe(OnHuntAlert);
+        HuntAlertsIPC.Get().OnHuntAlert += OnHuntAlert;
     }
 
     public override void OnDisable() {
         IChatGui.Get().ChatMessage -= OnChatMessage;
         IChatGui.Get().RemoveChatLinkHandler((uint)LinkHandlerId.RelayLinkPayload);
-        Svc.Interface.GetIpcSubscriber<HuntAlertMessage, object>("HuntAlerts.OnHuntAlertMessageReceived").Unsubscribe(OnHuntAlert);
+        HuntAlertsIPC.Get().OnHuntAlert -= OnHuntAlert;
         _huntAlertsRelays.Clear();
     }
 
@@ -387,11 +370,11 @@ public class HuntRelayHelper : Tweak<HuntRelayHelperConfiguration> {
         return (partial ?? World.FirstOrNull(x => x.IsPublic && text.RemoveNotoriousMonsterNames().Contains(x.Name.ExtractText(), StringComparison.OrdinalIgnoreCase)) ?? null, heuristicInstance != 0 ? (uint)heuristicInstance : (uint)mapInstance, (uint)relayType);
     }
 
-    private void OnHuntAlert(HuntAlertMessage message) {
+    private void OnHuntAlert(HuntAlertsIPC.HuntAlertMessage message) {
         Log($"Received HuntAlert: {message}");
         var mapPos = Aetheryte.TryGetRow(message.StartingAetheryteId, out var row) && MapUtil.WorldToMap(Coords.AetherytePosition(row)) is { } vec3
             ? message.MapLocationCoords ?? new Func<Vector2>(() => {
-                Log($"{nameof(HuntAlertMessage)} didn't contain a position. Using position of {row.AethernetName.Value.Name} ({vec3.X}, {vec3.Y})");
+                Log($"{nameof(HuntAlertsIPC.HuntAlertMessage)} didn't contain a position. Using position of {row.AethernetName.Value.Name} ({vec3.X}, {vec3.Y})");
                 return new Vector2(vec3.X, vec3.Y);
             })()
             : message.MapLocationCoords ?? null;

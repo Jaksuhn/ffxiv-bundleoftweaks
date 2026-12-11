@@ -381,7 +381,13 @@ public class HuntRelayHelper : Tweak<HuntRelayHelperConfiguration> {
 
         if (mapPos is not { } pos) return;
 
-        var maplink = new MapLinkPayload(message.StartingTerritoryTypeId, TerritoryType.GetRow(message.StartingTerritoryTypeId).Map.RowId, pos.X, pos.Y);
+        var territoryId = message.StartingTerritoryTypeId != 0 ? message.StartingTerritoryTypeId : row.Territory.RowId;
+        if (territoryId == 0) {
+            Log($"{nameof(HuntAlertsIPC.HuntAlertMessage)} has no zone, skipping");
+            return;
+        }
+
+        var maplink = new MapLinkPayload(territoryId, TerritoryType.GetRow(territoryId).Map.RowId, pos.X, pos.Y);
         var relayType = message.HuntType switch {
             "srank" => RelayTypes.SRank,
             "new_hunt" => RelayTypes.Train,

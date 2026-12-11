@@ -16,6 +16,8 @@ NAME_RE = re.compile(r'override\s+string\s+Name' + CONCAT)
 DESC_RE = re.compile(r'override\s+string\s+Description' + CONCAT)
 DESC_ANY_RE = re.compile(r'override\s+string\s+Description\b')
 CLASS_RE = re.compile(r'((?:\[[^\]]*\]\s*)*)(?:\w+\s+)*class\s+(\w+)')
+# strings are matched first so "//" inside them (urls etc.) survives
+COMMENT_RE = re.compile(r'''((?:\$@|@\$?)"(?:[^"]|"")*"|\$?"(?:[^"\\\n]|\\.)*"|'(?:[^'\\]|\\.)*')|//[^\n]*|/\*[\s\S]*?\*/''')
 
 
 def unescape(expr: str) -> str | None:
@@ -31,7 +33,7 @@ def main() -> int:
     names, descs, disabled, bad_desc = {}, {}, set(), set()
 
     for path in TWEAKS_DIR.rglob("*.cs"):
-        src = path.read_text(encoding="utf-8")
+        src = COMMENT_RE.sub(lambda m: m.group(1) or "", path.read_text(encoding="utf-8"))
         classes = list(CLASS_RE.finditer(src))
 
         def owner(pos: int) -> str | None:

@@ -46,7 +46,6 @@ https://puni.sh/api/repository/croizat
 - **Instant Logout** - Skips the 20 second countdown when logging out outside of a sanctuary. Skips inside duties.
 - **Keep Tooltips Alive** - Prevents tooltips from closing when you stop hovering the item if you hold ctrl.
 - **Live Theme Change** - Applies colour theme changes immediately, without needing to re-log (doesn't apply to persistent addons).
-- **Mail Enhancments** - Adds some buttons to the mailbox addon for inbox management
 - **Multibox Tools** - Connect to other local CBT instances and manage them.
 - **Prevent Confirm Targeting Chat** - If the confirm keybind would target the chat window, prevent it.
 - **Relic Tracker** - Very simple relic tracker.

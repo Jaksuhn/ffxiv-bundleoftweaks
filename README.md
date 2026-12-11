@@ -36,6 +36,7 @@ https://puni.sh/api/repository/croizat
 - **Enhanced Duty Start/End** - Automatically execute certain actions when the duty starts or ends.
 - **Enhanced Login** - Additional options when logging in.
 - **Enhanced Party Finder** - Tweaks for creating/managing listings
+- **Enhanced Sonar** - Adds a "Combined" tab to Sonar's window that shows Sonar and Faloop hunts in one.
 - **Faster Npc Repair All** - Instantly repair all inventories when repairing at an npc.
 - **Fate Tool Kit (Date With Destiny)** - Fate tracker with additional fate automations.
 - **FFXIV Collect Export** - See your FFXIVCollect progress and import (most) manually tracked categories.

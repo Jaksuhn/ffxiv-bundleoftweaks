@@ -13,15 +13,14 @@ public unsafe partial class CollectableRewardTooltip : Tweak {
 
     private InventoryItem _hoveredItem;
 
-    // TODO: replace with CS
-    [SigHook("E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 48 89 9C 24 ?? ?? ?? ?? 4C 89 A4 24")]
-    internal byte OnItemHovered(AgentItemDetail* thisPtr, InventoryItem** outItem, InventoryType* inventoryType, short* slot, uint itemId, uint index, InventoryItem* item) {
-        var ret = OnItemHoveredHook.Original(thisPtr, outItem, inventoryType, slot, itemId, index, item);
+    [AddressHook<AgentItemDetail>(nameof(AgentItemDetail.MemberFunctionPointers.OnItemHovered))]
+    internal bool OnItemHovered(AgentItemDetail* thisPtr, InventoryItem** outItem, InventoryType* container, short* slot, uint itemId, uint rowIdOrIndex, InventoryItem* item) {
+        var ret = OnItemHoveredHook.Original(thisPtr, outItem, container, slot, itemId, rowIdOrIndex, item);
         _hoveredItem = *item;
         return ret;
     }
 
-    [SigHook("E8 ?? ?? ?? ?? 48 8B 45 ?? 48 8B 8F ?? ?? ?? ?? F7 40 ?? ?? ?? ?? ?? 75 ?? 33 D2 E8 ?? ?? ?? ?? E9 ?? ?? ?? ?? B2 ?? E8")]
+    [AddressHook<AddonItemDetail>(nameof(AddonItemDetail.MemberFunctionPointers.GenerateItemTooltip))]
     internal void GenerateItemTooltip(AddonItemDetail* thisPtr, NumberArrayData* numberArray, StringArrayData* stringArray) {
         try {
             TryAddTooltip(stringArray);

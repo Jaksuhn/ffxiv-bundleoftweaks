@@ -239,10 +239,6 @@ public class HuntRelayHelper : Tweak<HuntRelayHelperConfiguration> {
     private void HandleRelayLink(uint _, SeString link) {
         var payload = link.Payloads.OfType<RawPayload>().Select(RelayPayload.Parse).FirstOrDefault(x => x != default);
         if (payload == default) { Error($"Failed to parse {nameof(RelayPayload)}"); return; }
-        if (IPlayerState.Get().TerritoryIntendedUse is TerritoryIntendedUse.CrystallineConflict or TerritoryIntendedUse.CrystallineConflictCustomMatch) {
-            Log($"Relay link ignored. Player in territory {IPlayerState.Get().Territory.RowId} ({IPlayerState.Get().TerritoryIntendedUse}) where chat is not permitted.");
-            return;
-        }
         if (payload == LastRelay) {
             Log("Relay link ignored; same as last relay.");
             return;
@@ -253,6 +249,7 @@ public class HuntRelayHelper : Tweak<HuntRelayHelperConfiguration> {
         var pendingMessages = new List<byte[]>();
         foreach (var (channel, command, islocal, _) in Config.Channels.Where(c => c.Enabled)) {
             var channelName = channel.GetAttribute<XivChatTypeInfoAttribute>()?.FancyName ?? throw new Exception($"Channel has no {nameof(XivChatTypeInfoAttribute)}");
+            if (channel.CurrentChatRule is not (null or 2)) continue; // don't send to channels that don't allow sending
             if (Config.DontRepeatRelays && payload.OriginChannel == ((uint)channel)) continue; // don't send to the channel that relay was clicked from
             if (channelName.StartsWith("Linkshell") && IPlayerState.Get().CurrentWorld.RowId != IPlayerState.Get().HomeWorld.RowId) continue; // don't send to linkshells when off homeworld
             if (Config.OnlySendLocalHuntsToLocalChannels && islocal && !channelName.StartsWith("Novice") && IPlayerState.Get().HomeWorld.RowId != payload.World.RowId) continue; // don't send to non-novice local channels when off homeworld

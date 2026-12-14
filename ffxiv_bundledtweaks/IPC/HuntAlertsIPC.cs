@@ -40,7 +40,7 @@ public sealed class HuntAlertsIPC : BaseIPC, IPluginService, IDisposable {
         _onDeath.Unsubscribe(RaiseDeath);
     }
 
-    private void RaiseHuntAlert(HuntAlertMessage message) => Raise(OnHuntAlert, message);
+    private void RaiseHuntAlert(HuntAlertMessage message) => Raise(OnHuntAlert, message.MapLocationCoords == Vector2.Zero ? message with { MapLocationCoords = null } : message);
     private void RaiseDeath(SRankDeathMessage message) => Raise(OnDeath, message);
 
     private static void Raise<T>(Action<T>? handlers, T message) {

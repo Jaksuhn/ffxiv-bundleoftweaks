@@ -6,13 +6,15 @@ using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Utility;
+using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
+using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 using System.Data;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using static Dalamud.Game.Text.XivChatType;
-using TerritoryIntendedUse = FFXIVClientStructs.FFXIV.Client.Enums.TerritoryIntendedUse;
 
 namespace ComplexTweaks.Tweaks;
 
@@ -71,12 +73,14 @@ public class HuntRelayHelper : Tweak<HuntRelayHelperConfiguration> {
         IChatGui.Get().ChatMessage += OnChatMessage;
         RelayLinkPayload = IChatGui.Get().AddChatLinkHandler((uint)LinkHandlerId.RelayLinkPayload, HandleRelayLink);
         HuntAlertsIPC.Get().OnHuntAlert += OnHuntAlert;
+        IAddonLifecycle.Get().RegisterListener(AddonEvent.PostReceiveEvent, ["ChatLogPanel_0", "ChatLogPanel_1", "ChatLogPanel_2", "ChatLogPanel_3"], OnChatPanelEvent);
     }
 
     public override void OnDisable() {
         IChatGui.Get().ChatMessage -= OnChatMessage;
         IChatGui.Get().RemoveChatLinkHandler((uint)LinkHandlerId.RelayLinkPayload);
         HuntAlertsIPC.Get().OnHuntAlert -= OnHuntAlert;
+        IAddonLifecycle.Get().UnregisterListener(OnChatPanelEvent);
         _huntAlertsRelays.Clear();
     }
 
@@ -196,7 +200,7 @@ public class HuntRelayHelper : Tweak<HuntRelayHelperConfiguration> {
                     }
 
                     mlp = relay.MapLink;
-                    message.Message = new SeString().Append(message.Message.Payloads).Append([RelayLinkPayload, new IconPayload(BitmapFontIcon.NotoriousMonster), relay.ToRawPayload(), RawPayload.LinkTerminator]);
+                    message.Message = new SeString().Append(message.Message.Payloads).Append(CreateRelayLink(relay));
                     _huntAlertsRelays.Remove(relay);
                 }
             }
@@ -225,7 +229,7 @@ public class HuntRelayHelper : Tweak<HuntRelayHelperConfiguration> {
             if (world is { RowId: var id }) {
                 Debug($"Adding payload with [world={world.Value.Name}, i={instance}, type={(RelayTypes)relayType}]");
                 // can't change IMutableChatMessage in place. Have to assign a new string to it
-                var seString = new SeString().Append(message.Message.Payloads).Append([RelayLinkPayload, new IconPayload(BitmapFontIcon.NotoriousMonster), new RelayPayload(mlp, id, instance, relayType, (uint)message.LogKind).ToRawPayload(), RawPayload.LinkTerminator]);
+                var seString = new SeString().Append(message.Message.Payloads).Append(CreateRelayLink(new RelayPayload(mlp, id, instance, relayType, (uint)message.LogKind)));
                 message.Message = seString;
             }
             else
@@ -276,13 +280,48 @@ public class HuntRelayHelper : Tweak<HuntRelayHelperConfiguration> {
         LastRelay = payload;
     }
 
-    private Lumina.Text.SeStringBuilder BuildRelayMessage(MapLinkPayload MapLink, World World, uint? Instance, uint RelayType, bool removeWorld = false) {
+    // the link macro carries the preview text in its extra string so the hover handler can show it, the RelayPayload after it is what the click handler reads
+    private List<Payload> CreateRelayLink(RelayPayload relay) {
+        var preview = BuildRelayMessage(relay.MapLink, relay.World, relay.Instance, relay.RelayType, preview: true).ToReadOnlySeString().ExtractText();
+        var link = new Lumina.Text.SeStringBuilder()
+            .BeginMacro(Lumina.Text.Payloads.MacroCode.Link)
+            .AppendIntExpression((int)Payload.EmbeddedInfoType.DalamudLink - 1)
+            .AppendUIntExpression(RelayLinkPayload.CommandId)
+            .AppendIntExpression(0)
+            .AppendIntExpression(0)
+            .BeginStringExpression()
+            .Append(JsonSerializer.Serialize(new[] { RelayLinkPayload.Plugin, preview }))
+            .EndExpression()
+            .EndMacro()
+            .ToArray();
+        return [SeString.Parse(link).Payloads[0], new IconPayload(BitmapFontIcon.NotoriousMonster), relay.ToRawPayload(), RawPayload.LinkTerminator];
+    }
+
+    private unsafe void OnChatPanelEvent(AddonEvent type, AddonArgs args) {
+        if (args is not AddonReceiveEventArgs receiveArgs || (int)receiveArgs.AtkEventType != (int)AtkEventType.LinkMouseOver) return;
+        var link = receiveArgs.AtkEventData.Cast<AtkEventData>()->LinkData;
+        if (link == null || link->Payload == null || (Payload.EmbeddedInfoType)(link->LinkType + 1) != Payload.EmbeddedInfoType.DalamudLink) return;
+
+        foreach (var payload in new Lumina.Text.ReadOnly.ReadOnlySeStringSpan(link->Payload)) {
+            if (SeString.Parse(new Lumina.Text.SeStringBuilder().Append(payload).ToArray()).Payloads is [DalamudLinkPayload p, ..]
+                && p.Plugin == RelayLinkPayload.Plugin && p.CommandId == RelayLinkPayload.CommandId && !p.ExtraString.IsNullOrEmpty()) {
+                var panel = args.GetAddon<AddonChatLogPanel>();
+                AtkStage.Instance()->TooltipManager.ShowTooltip(panel->Id, (AtkResNode*)panel->ChatText, p.ExtraString);
+            }
+            break; // only the link macro itself matters
+        }
+    }
+
+    private Lumina.Text.SeStringBuilder BuildRelayMessage(MapLinkPayload MapLink, World World, uint? Instance, uint RelayType, bool removeWorld = false, bool preview = false) {
         var pattern = "(?i)(<flag>|<world>|<type>|<datacenter>)";
         var msg = removeWorld ? Regex.Replace(Regex.Replace(Config.ChatMessagePattern, @"[^\s]*<world>[^\s]*", "", RegexOptions.IgnoreCase), @"\s+", " ").Trim() : Config.ChatMessagePattern;
         var splitMsg = Regex.Split(msg, pattern);
         var sb = new Lumina.Text.SeStringBuilder();
         foreach (var s in splitMsg) {
             switch (s.ToLowerInvariant()) {
+                case "<flag>" when preview:
+                    sb.Append($"{MapLink.PlaceName}{(Instance is > 0 and <= 9 ? ((char)(SeIconChar.Instance1 + (int)Instance - 1)).ToString() : "")} {MapLink.CoordinateString}");
+                    break;
                 case "<flag>":
                     // Hook PronounModule.Instance()->VirtualTable->ProcessString and decode the Utf8String to check the args here in case they change in the future
                     sb.BeginMacro(Lumina.Text.Payloads.MacroCode.Fixed)
@@ -361,8 +400,8 @@ public class HuntRelayHelper : Tweak<HuntRelayHelperConfiguration> {
 
         World? partial = null;
         if (Config.AllowPartialWorldMatches)
-            foreach (var word in text.RemoveNotoriousMonsterNames().Split(' ').Where(t => !t.IsEmpty && t.Length > 2))
-                partial ??= World.FirstOrNull(x => x.IsPublic && x.DataCenter.RowId == IPlayerState.Get().CurrentWorld.Value.DataCenter.RowId && x.Name.ExtractText().Contains(word.FilterNonAlphanumeric(), StringComparison.OrdinalIgnoreCase));
+            foreach (var word in text.RemoveNotoriousMonsterNames().Split(' ').Select(w => w.FilterNonAlphanumeric()).Where(w => w.Length > 2))
+                partial ??= World.FirstOrNull(x => x.IsPublic && x.DataCenter.RowId == IPlayerState.Get().CurrentWorld.Value.DataCenter.RowId && x.Name.ExtractText().Contains(word, StringComparison.OrdinalIgnoreCase));
 
         return (partial ?? World.FirstOrNull(x => x.IsPublic && text.RemoveNotoriousMonsterNames().Contains(x.Name.ExtractText(), StringComparison.OrdinalIgnoreCase)) ?? null, heuristicInstance != 0 ? (uint)heuristicInstance : (uint)mapInstance, (uint)relayType);
     }

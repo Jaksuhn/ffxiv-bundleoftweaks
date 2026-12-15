@@ -272,7 +272,7 @@ public sealed class EnhancedSonar : Tweak<EnhancedSonarConfiguration> {
         finally {
             if (on) ImGui.PopStyleColor(2);
         }
-        ImGui.TooltipOnHover("While in a city state, auto teleport to fresh s-rank reports.");
+        ImGui.TooltipOnHover("While in a city state, auto teleport to new s-rank reports.");
     }
 
     private void DrawFeed(SonarWindow s) {

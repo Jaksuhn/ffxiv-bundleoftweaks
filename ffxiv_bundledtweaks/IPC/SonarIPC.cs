@@ -34,7 +34,7 @@ public sealed class SonarIPC() : BaseIPC("SonarPlugin"), IPluginService {
         return () => unsubscribe.ForEach(u => u());
     }
 
-    public HuntEntry? CreateHunt(string rank, uint worldId, uint zoneId, uint instanceId, Vector3? position, uint? nameId) {
+    public HuntEntry? CreateHunt(string rank, uint worldId, uint zoneId, uint? instanceId, Vector3? position, uint? nameId) {
         if (GetPluginInstance() is not { } plugin) return null;
         var client = Get(plugin, "Client")!;
         var database = client.GetType().Assembly.GetType("Sonar.Data.Database")!;
@@ -57,7 +57,7 @@ public sealed class SonarIPC() : BaseIPC("SonarPlugin"), IPluginService {
         Set(relay, "Id", Get(row, "Id"));
         Set(relay, "WorldId", worldId);
         Set(relay, "ZoneId", zoneId);
-        Set(relay, "InstanceId", instanceId);
+        Set(relay, "InstanceId", instanceId ?? 0); // 0 = no instance symbol
         var pos = position ?? Vector3.Zero;
         Set(relay, "Coords", Activator.CreateInstance(Get(relay, "Coords")!.GetType(), pos.X, pos.Z, pos.Y)); // SonarVector3: X/Y horizontal, Z height
         Set(relay, "CurrentHp", 1u);

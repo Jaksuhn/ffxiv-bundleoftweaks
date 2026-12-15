@@ -277,11 +277,6 @@ public sealed class EnhancedSonar : Tweak<EnhancedSonarConfiguration> {
 
     private void DrawFeed(SonarWindow s) {
         var hunts = _feed.Alive().OrderByDescending(h => h.Announced != null).ThenByDescending(h => h.Seen).ToList();
-        if (hunts.Count == 0) {
-            ImGui.TextDisabled("No S ranks reported");
-            return;
-        }
-
         foreach (var h in hunts) {
             var start = ImGui.GetCursorScreenPos();
             var header = (Min: start, Max: start + new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetFrameHeight()));

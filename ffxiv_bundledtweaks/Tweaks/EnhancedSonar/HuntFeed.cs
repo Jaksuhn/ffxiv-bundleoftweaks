@@ -12,7 +12,7 @@ public sealed record HuntSighting(
     uint NameId, // only from huntalerts
     uint WorldId,
     uint TerritoryId,
-    uint Instance,
+    uint? Instance, // null when unknown: faloop reports i1 for instance-less zones too
     Vector3? Position, // no height from huntalerts or might be missing or (0, 0)
     DateTime Seen,
     string Source,
@@ -66,7 +66,7 @@ public sealed class HuntFeed : IDisposable {
     }
 
     public static bool SameSpawn(HuntSighting a, HuntSighting b)
-        => a.Rank == b.Rank && a.WorldId == b.WorldId && a.TerritoryId == b.TerritoryId && (a.Instance <= 1 && b.Instance <= 1 || a.Instance == b.Instance);
+        => a.Rank == b.Rank && a.WorldId == b.WorldId && a.TerritoryId == b.TerritoryId && ((a.Instance ?? 0) <= 1 && (b.Instance ?? 0) <= 1 || a.Instance == b.Instance);
 
     private void OnPluginsChanged(IActivePluginsChangedEventArgs args) {
         if (!args.AffectedInternalNames.Contains("SonarPlugin")) return;
@@ -167,7 +167,7 @@ public sealed class HuntFeed : IDisposable {
             NameId: message.CreatureNameId ?? 0,
             WorldId: message.HuntWorldId,
             TerritoryId: territoryId,
-            Instance: (uint)Math.Max(message.Instance, 0),
+            Instance: message.Instance > 1 ? (uint)message.Instance : null,
             Position: position,
             Seen: message.PostedTime == default ? DateTime.UtcNow : message.PostedTime.UtcDateTime,
             Source: "HuntAlerts",
@@ -215,7 +215,7 @@ public sealed class HuntFeed : IDisposable {
             dead = _messageIds.Remove(message.MessageId ?? "", out var key) && _live.TryGetValue(key, out var byId) ? byId
                 : _live.Values.FirstOrDefault(h => h.WorldId == message.HuntWorldId
                     && (message.CreatureNameId is { } id && h.NameId == id || h.Name.Equals(message.CreatureName, StringComparison.OrdinalIgnoreCase))
-                    && (h.Instance <= 1 && message.Instance <= 1 || h.Instance == message.Instance));
+                    && ((h.Instance ?? 0) <= 1 && message.Instance <= 1 || h.Instance == message.Instance));
             if (dead is null) return;
             _live.Remove(dead.Key);
             var killedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();

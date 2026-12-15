@@ -62,14 +62,15 @@ public unsafe partial class ClickToMove : Tweak<ClickToMoveConfiguration> {
         }
     }
 
-    [AddressHook<AtkInputManager>(nameof(AtkInputManager.MemberFunctionPointers.HandleInput))]
-    internal unsafe void AtkInputManager_HandleInput(AtkInputManager* thisPtr, AtkUnitManager* unitManager, AtkCollisionManager* collisionManager) {
-        AtkInputManager_HandleInputHook.Original(thisPtr, unitManager, collisionManager);
-        if (IObjectTable.Get().LocalPlayer is not { } player) return;
+    [AddressHook<AtkModule>(nameof(AtkModule.MemberFunctionPointers.HandleInput))]
+    internal unsafe byte AtkModule_HandleInput(AtkModule* thisPtr, UIInputData* inputData, bool isPadMouseModeEnabled) {
+        var ret = AtkModule_HandleInputHook.Original(thisPtr, inputData, isPadMouseModeEnabled);
+        if (IObjectTable.Get().LocalPlayer is not { } player) return ret;
 
         if (movement.Enabled && Vector3.Distance(movement.DesiredPosition, player.Position) <= 0.05f) movement.Enabled = false;
 
-        if (!InputId.MOUSE_OK.IsReleased()) return;
+        if (!Utils.IsClickingInGameWorld()) return ret;
+        if (Framework.Instance()->Cursor->ActiveCursorType != 0) return ret; // e.g. placing a ground target
         var modifierOk = Config.ClickModifier switch {
             ClickModifierKeys.None => true,
             ClickModifierKeys.Shift => UIInputData.Instance()->CurrentKeyModifier.HasFlag(KeyModifierFlag.Shift),
@@ -77,12 +78,10 @@ public unsafe partial class ClickToMove : Tweak<ClickToMoveConfiguration> {
             ClickModifierKeys.Alt => UIInputData.Instance()->CurrentKeyModifier.HasFlag(KeyModifierFlag.Alt),
             _ => false
         };
-        if (!modifierOk) return;
+        if (!modifierOk) return ret;
 
-        if (!Config.WorldClickEnabled) return;
-        if (Framework.Instance()->WindowInactive) return;
-        if (player is not { Available: true, IsBusy: false }) return;
-        if (!Utils.IsClickingInGameWorld()) return;
+        if (!Config.WorldClickEnabled) return ret;
+        if (player is not { Available: true, IsBusy: false }) return ret;
 
         IGameGui.Get().ScreenToWorld(ImGui.GetIO().MousePos, out var pos, 100000f);
         if (CanPathfind(Config.WorldClickMovement)) {
@@ -93,5 +92,6 @@ public unsafe partial class ClickToMove : Tweak<ClickToMoveConfiguration> {
             movement.Enabled = true;
             movement.DesiredPosition = pos;
         }
+        return ret;
     }
 }

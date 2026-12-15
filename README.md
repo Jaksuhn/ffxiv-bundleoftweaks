@@ -13,6 +13,7 @@ https://puni.sh/api/repository/croizat
 <!-- TWEAKS:START -->
 - **Achievement Profile Lookup** - Adds a context menu entry to lookup a character on lalachievements or ffxivcollect
 - **Achievement Tracker** - Adds an achievement tracker
+- **Achievement Unspoiler** - Shows hidden achievements and the name/description instead of '???'.
 - **Anti-AFK** - Prevents being kicked for being AFK.
 - **Auto Busy** - Toggles busy while you're teleporting.
 - **Auto Equip Exp Items** - Automatically equips any exp boosting item on level change.
